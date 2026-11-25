@@ -12,7 +12,8 @@
     "db:bundle": "esbuild scripts/db.ts --bundle --platform=node --format=cjs --external:pg --outfile=scripts/.build/db.cjs --log-level=warning",
     "db:migrate": "npm run db:bundle && node scripts/.build/db.cjs migrate",
     "db:reset": "npm run db:bundle && node scripts/.build/db.cjs reset --yes",
-    "db:check": "node scripts/check-db.cjs"
+    "db:check": "node scripts/check-db.cjs",
+    "db:check-totals": "esbuild scripts/check-totals.ts --bundle --platform=node --format=cjs --alias:server-only=next/dist/compiled/server-only/empty.js --outfile=scripts/.build/check-totals.cjs --log-level=warning && node scripts/.build/check-totals.cjs"
   },
   "devDependencies": {
     "esbuild": "^0.28.2",

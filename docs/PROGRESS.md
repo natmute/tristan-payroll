@@ -13,6 +13,10 @@ The rules, conventions and open questions live in `CLAUDE.md`. This file records
    then `supabase/seed.sql`. It deletes all data in the project named in `.env.local`, so use it on the demo database only.
    `npm run db:migrate` applies only migrations that have not run yet (tracked in `schema_migrations`).
    `npm run db:check` checks the seeded data (reference lists, the 7 sample-sheet employees, constraints, re-running the seed).
+   `npm run db:check-totals` checks the department totals on the seeded data (read-only): it builds a run per category
+   from the seeded employees with the app's own code, checks that department subtotals add up to the grand total and
+   that it equals the sum of the payslips to the penny, checks that 12 - Telecommunications reproduces the sample sheet,
+   and reconciles every payroll run stored in the database.
    Without the scripts: run each migration file in order in the Supabase SQL Editor, then `seed.sql`.
 4. `npm run dev`, then open http://localhost:3000.
 5. `npm test` runs the engine tests and the web app's unit tests. `npm run typecheck --workspace @tristan/web` type-checks the app.
@@ -40,7 +44,17 @@ The rules, conventions and open questions live in `CLAUDE.md`. This file records
   `payslips` plus a `payslip_files` row with size and SHA-256; saved copies are listed and can be opened), Download PDF,
   and Send email (DEMO: nothing is sent; goes to the personal email on file, or an address typed for that send only,
   which is not saved). Save and Send work on finalised payslips only. Every button writes an audit entry.
-- Only adjusted to keep working, redone in later steps: dashboards (department totals to come),
+- Totals by department (section 9; done 25 Nov 2026): the Administrator and Payroll officer dashboards and the
+  Departments page show, for the selected runs, a row per department with headcount, each earning, total earnings, each
+  deduction itemised, total deductions, net pay and employer pension. Dashboards: Government (department rows, then the
+  Government grand total), Expatriate and Contractor (each with its subtotal), then All staff. The run selector has one
+  dropdown per category (a run holds one category), each defaulting to the latest run; "None" leaves a category out.
+  The Departments page has a row for every active department and an itemised statement per department, split by
+  category. All figures come from the engine (`summariseRun`); a "Totals reconcile" indicator shows `reconcileSummary`,
+  which also compares the summary with each payslip's stored columns and a finalised run's stored totals.
+  Shared code: `lib/runTotals.ts` (loader), `lib/totals.ts` (selection and columns, unit-tested), `components/RunTotals.tsx`.
+  The dashboard key figures are now the selected runs' All staff totals (the old projections are gone).
+- Only adjusted to keep working, redone in later steps:
   departments and grades (Lists & Codes to come). There is no CSV import (none existed; not built).
 - Known: the browser tests sometimes log a React hydration warning (#418) on payroll run pages, only on the production
   build and only during a sequence of actions (create, submit, approve, finalise). Never on plain reloads (52 tries) and
