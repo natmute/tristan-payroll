@@ -1,25 +1,31 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { calculatePayslip, type Category, type PayrollSettings } from '@tristan/payroll-engine';
+import { calculatePayslip, deductionsDue, formatPounds, type Category } from '@tristan/payroll-engine';
 import { db } from '@/lib/supabase';
-import { loadSettings } from '@/lib/payroll';
-import { CATEGORY_LABELS, fullName, gbp, ukDate } from '@/lib/format';
+import { isAdmin } from '@/lib/role';
+import { loadRunEmployees, loadSettings } from '@/lib/payroll';
+import { loadReference, gradeLabel, isPickable, tierLabel } from '@/lib/reference';
+import { CATEGORY_LABELS, deptLabel, fullName, gbp, ukDate } from '@/lib/format';
 import { StaffOnly } from '@/components/StaffOnly';
 import { ActionForm } from '@/components/ActionForm';
-import { SelectField, TextField } from '@/components/FormFields';
+import { TextField } from '@/components/FormFields';
 import { Card, Chip, ErrorBox, PageTitle, Td, Th } from '@/components/ui';
-import { addCredit, addDeduction, removeDeduction } from '../actions';
+import { DeductionPicker } from '../DeductionPicker';
+import { addDeduction, changeDeductionAmount, setHoursLock, stopDeduction } from '../actions';
 
 export const dynamic = 'force-dynamic';
 
 type Employee = {
-  id: string; employee_no: string; first_name: string; last_name: string; email: string | null;
-  category: Category; job_title: string | null; leave_tier: string; start_date: string; end_date: string | null;
-  salary: number; allowance: number; exempt_from_tax_community_medical: boolean; active: boolean;
-  departments: { name: string; code: string } | null; pay_grades: { code: string; name: string } | null;
+  id: string; first_name: string; last_name: string; personal_email: string | null;
+  category: Category; job_title: string | null; start_date: string; end_date: string | null;
+  department_id: string | null; pay_grade_id: string | null; leave_tier_id: string;
+  working_hours_per_period: number | string | null; hours_locked: boolean;
+  exempt_from_tax_community_medical: boolean; active: boolean;
 };
-type Deduction = { id: string; type_code: string; amount: number; active: boolean; deduction_types: { label: string; sort_order: number } | null };
-type Credit = { id: string; purchase_date: string; description: string | null; amount: number; paid: number; settled: boolean };
+type Deduction = {
+  id: string; deduction_type_id: string; amount: number; start_date: string | null; end_date: string | null;
+  carried_forward: number; active: boolean;
+};
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -35,40 +41,37 @@ export default async function EmployeePage({ params }: { params: Promise<{ id: s
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const supabase = db();
 
-  const [emp, deds, credits, settingsRow, types] = await Promise.all([
-    supabase.from('employees')
-      .select('*, departments(name, code), pay_grades(code, name)').eq('id', id).maybeSingle<Employee>(),
-    supabase.from('custom_deductions')
-      .select('id, type_code, amount, active, deduction_types(label, sort_order)').eq('employee_id', id).returns<Deduction[]>(),
-    supabase.from('credit_purchases')
-      .select('id, purchase_date, description, amount, paid, settled').eq('employee_id', id).order('purchase_date').returns<Credit[]>(),
-    loadSettings().then((settings) => ({ data: { settings }, error: null })),
-    // Transfer commission is added by the engine, so it is not offered as a manual deduction.
-    supabase.from('deduction_types').select('code, label').neq('code', 'transfer_commission').order('sort_order'),
+  let ref, settings, forRun;
+  try {
+    [ref, settings, forRun] = await Promise.all([loadReference(), loadSettings(), loadRunEmployees({})]);
+  } catch (e) {
+    return <ErrorBox message={(e as Error).message} />;
+  }
+  const [emp, deds] = await Promise.all([
+    supabase.from('employees').select('*').eq('id', id).maybeSingle<Employee>(),
+    supabase.from('recurring_deductions').select('id, deduction_type_id, amount, start_date, end_date, carried_forward, active')
+      .eq('employee_id', id).eq('active', true).returns<Deduction[]>(),
   ]);
-
-  if (emp.error) return <ErrorBox message={emp.error.message} />;
+  if (emp.error ?? deds.error) return <ErrorBox message={(emp.error ?? deds.error)!.message} />;
   if (!emp.data) notFound();
   const e = emp.data;
+  const admin = await isAdmin();
 
-  const deductions = (deds.data ?? [])
-    .filter((d) => d.active)
-    .sort((a, b) => (a.deduction_types?.sort_order ?? 0) - (b.deduction_types?.sort_order ?? 0));
-  const creditBalance = (credits.data ?? []).filter((c) => !c.settled).reduce((s, c) => s + (c.amount - c.paid), 0);
+  const dept = ref.departments.find((d) => d.id === e.department_id);
+  const grade = ref.grades.find((g) => g.id === e.pay_grade_id);
+  const tier = ref.tiers.find((t) => t.id === e.leave_tier_id);
+  const typeOf = new Map(ref.deductionTypes.map((t) => [t.id, t]));
+  const deductions = (deds.data ?? []).sort((a, b) => (typeOf.get(a.deduction_type_id)?.display_order ?? 0) - (typeOf.get(b.deduction_type_id)?.display_order ?? 0));
+  const runEmp = forRun.employees.find((x) => x.id === id);
+  const hours = e.working_hours_per_period === null ? null : Number(e.working_hours_per_period);
 
-  // Preview uses the live settings and a full period. Real runs add pro-rata and overtime.
-  const preview = settingsRow.data
-    ? calculatePayslip(
-        {
-          category: e.category,
-          salary: e.salary,
-          allowance: e.allowance,
-          exemptFromTaxCommunityMedical: e.exempt_from_tax_community_medical,
-          customDeductions: deductions.map((d) => ({ code: d.type_code, label: d.deduction_types?.label ?? d.type_code, amount: d.amount })),
-          creditBalance,
-        },
-        settingsRow.data.settings,
-      )
+  // Preview: a full period with the current settings and the deductions due today. Real runs add part periods and per-run edits.
+  const today = new Date().toISOString().slice(0, 10);
+  const preview = runEmp
+    ? calculatePayslip({
+        category: runEmp.category, earnings: runEmp.earnings, exemptFromTaxCommunityMedical: runEmp.exemptFromTaxCommunityMedical,
+        employerPensionExempt: runEmp.employerPensionExempt, recurringDeductions: deductionsDue(runEmp.recurringDeductions, { start: today, end: today }),
+      }, settings)
     : null;
 
   return (
@@ -76,7 +79,7 @@ export default async function EmployeePage({ params }: { params: Promise<{ id: s
       <p className="mb-2 text-sm"><Link href="/employees" className="text-primary-700 hover:underline">&larr; Employees</Link></p>
       <PageTitle
         title={fullName(e)}
-        subtitle={`${e.employee_no} · ${e.job_title ?? 'No job title'}`}
+        subtitle={`${e.job_title ?? 'No job title'} · ${deptLabel(dept)}`}
         actions={
           <div className="flex items-center gap-3">
             {e.active ? <Chip tone="green">Active</Chip> : <Chip>Inactive</Chip>}
@@ -91,22 +94,14 @@ export default async function EmployeePage({ params }: { params: Promise<{ id: s
         <Card>
           <h2 className="mb-3 font-semibold text-primary-900">Details</h2>
           <dl className="grid grid-cols-2 gap-3 text-sm">
-            <Field label="Department">{e.departments ? `${e.departments.name} (${e.departments.code})` : '-'}</Field>
             <Field label="Category">{CATEGORY_LABELS[e.category]}</Field>
-            <Field label="Pay grade">{e.pay_grades ? `${e.pay_grades.code} ${e.pay_grades.name}` : '-'}</Field>
-            <Field label="Email">{e.email ?? <span className="text-amber-800">None: download and hand out payslip</span>}</Field>
+            <Field label="Department">{deptLabel(dept)}</Field>
+            <Field label="Pay grade">{grade ? gradeLabel(grade) : '-'}</Field>
+            <Field label="Leave tier">{tier ? tierLabel(tier) : '-'}</Field>
             <Field label="Start date">{ukDate(e.start_date)}</Field>
             <Field label="End date">{ukDate(e.end_date)}</Field>
-            <Field label="Leave tier">{e.leave_tier === 'standard' ? 'Standard' : 'Head, deputy or assistant'}</Field>
-          </dl>
-        </Card>
-
-        <Card>
-          <h2 className="mb-3 font-semibold text-primary-900">Pay</h2>
-          <dl className="grid grid-cols-2 gap-3 text-sm">
-            <Field label="Salary per period">{gbp(e.salary)}</Field>
-            <Field label="Allowance per period">{gbp(e.allowance)}</Field>
-            <Field label="Exempt from tax, community service and medical">
+            <Field label="Personal email">{e.personal_email ?? <span className="text-amber-800">None: download and hand out payslips</span>}</Field>
+            <Field label="Exempt from tax, community service and medical tax">
               {e.exempt_from_tax_community_medical ? <Chip tone="amber">Yes (pension only)</Chip> : 'No'}
             </Field>
           </dl>
@@ -117,90 +112,100 @@ export default async function EmployeePage({ params }: { params: Promise<{ id: s
         </Card>
 
         <Card>
-          <h2 className="mb-3 font-semibold text-primary-900">Recurring deductions</h2>
-          {deductions.length === 0 ? (
-            <p className="text-sm text-slate-600">No recurring deductions.</p>
-          ) : (
-            <table className="w-full text-sm">
-              <thead><tr><Th>Type</Th><Th right>Amount</Th><Th /></tr></thead>
-              <tbody className="divide-y divide-slate-100">
-                {deductions.map((d) => (
-                  <tr key={d.id}>
-                    <Td>{d.deduction_types?.label ?? d.type_code}</Td>
-                    <Td right>{gbp(d.amount)}</Td>
-                    <Td right>
-                      <form action={removeDeduction.bind(null, e.id, d.id)}>
-                        <button className="text-xs text-red-700 hover:underline" aria-label={`Remove ${d.deduction_types?.label ?? d.type_code}`}>Remove</button>
-                      </form>
-                    </Td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-          <div className="mt-4 border-t border-slate-100 pt-3">
-            <h3 className="mb-2 text-sm font-medium text-slate-700">Add a deduction</h3>
-            <ActionForm action={addDeduction.bind(null, e.id)} submitLabel="Add" resetOnSuccess compact>
-              <div className="grid grid-cols-2 gap-3">
-                <SelectField label="Type" name="type_code" id="deduction-type" required placeholder="Choose..."
-                  options={(types.data ?? []).map((t) => ({ value: t.code, label: t.label }))}
-                  hint="Transfers add the transfer commission automatically." />
-                <TextField label="Amount (£)" name="amount" id="deduction-amount" required inputMode="decimal" placeholder="10.00" />
-              </div>
-            </ActionForm>
-          </div>
-        </Card>
+          <h2 className="mb-3 font-semibold text-primary-900">Standing earnings per pay period</h2>
+          <table className="w-full text-sm">
+            <tbody className="divide-y divide-slate-100">
+              {(runEmp?.earnings ?? []).map((l) => <tr key={l.key}><Td>{l.label}</Td><Td right>{gbp(l.amount)}</Td></tr>)}
+            </tbody>
+          </table>
+          <p className="mt-2 text-xs text-slate-500">Each payroll run starts from these. Change them with Edit, or for one run on the run&apos;s entry screen.</p>
 
-        <Card>
-          <h2 className="mb-3 font-semibold text-primary-900">Credit purchases</h2>
-          {!credits.data?.length ? (
-            <p className="text-sm text-slate-600">No credit purchases.</p>
-          ) : (
-            <table className="w-full text-sm">
-              <thead><tr><Th>Date</Th><Th>Description</Th><Th right>Amount</Th><Th>Status</Th></tr></thead>
-              <tbody className="divide-y divide-slate-100">
-                {credits.data.map((c) => (
-                  <tr key={c.id}>
-                    <Td>{ukDate(c.purchase_date)}</Td><Td>{c.description}</Td><Td right>{gbp(c.amount)}</Td>
-                    <Td>{c.settled ? <Chip>Settled</Chip> : c.paid > 0 ? <Chip tone="amber">Part paid ({gbp(c.paid)})</Chip> : <Chip tone="amber">Outstanding</Chip>}</Td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-          <p className="mt-3 text-sm">Outstanding balance, deducted from the next salary: <strong>{gbp(creditBalance)}</strong></p>
-          <div className="mt-4 border-t border-slate-100 pt-3">
-            <h3 className="mb-2 text-sm font-medium text-slate-700">Record a credit purchase</h3>
-            <ActionForm action={addCredit.bind(null, e.id)} submitLabel="Add" resetOnSuccess compact>
-              <div className="grid grid-cols-3 gap-3">
-                <TextField label="Description" name="description" required placeholder="Island store" />
-                <TextField label="Amount (£)" name="amount" id="credit-amount" required inputMode="decimal" placeholder="18.00" />
-                <TextField label="Date" name="purchase_date" type="date" required defaultValue={new Date().toISOString().slice(0, 10)} />
-              </div>
-            </ActionForm>
+          <h2 className="mb-2 mt-5 font-semibold text-primary-900">Working hours</h2>
+          <div className="flex flex-wrap items-center gap-3 text-sm">
+            <span><strong className="tabular-nums">{hours ?? 'Not set'}</strong>{hours !== null && ' hours per pay period'}</span>
+            {e.hours_locked ? <Chip tone="blue">Locked</Chip> : <Chip>Unlocked</Chip>}
+            <ActionForm action={setHoursLock.bind(null, e.id, !e.hours_locked)} submitLabel={e.hours_locked ? 'Unlock' : 'Lock'} compact>{null}</ActionForm>
           </div>
+          <p className="mt-2 text-xs text-slate-500">
+            {e.hours_locked
+              ? 'Locked: these hours fill every payroll run and cannot be changed during the run.'
+              : 'Unlocked: the payroll officer enters the hours in each run.'}
+            {' '}Hours do not change pay while overtime is a fixed amount.
+          </p>
         </Card>
       </div>
+
+      <Card className="mt-4">
+        <h2 className="mb-3 font-semibold text-primary-900">Recurring deductions</h2>
+        <p className="mb-3 text-xs text-slate-500">Taken in every payroll run between the dates (if any). Purchases such as Island Store and Stores are added here.</p>
+        {deductions.length === 0 ? (
+          <p className="text-sm text-slate-600">No recurring deductions.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead><tr><Th>Deduction</Th><Th>Code</Th><Th right>Amount per period</Th><Th>From</Th><Th>Until</Th><Th right>Carried forward</Th><Th /></tr></thead>
+              <tbody className="divide-y divide-slate-100">
+                {deductions.map((d) => {
+                  const t = typeOf.get(d.deduction_type_id);
+                  return (
+                    <tr key={d.id}>
+                      <Td>{t?.name ?? 'Unknown'}</Td>
+                      <Td className="text-slate-600">{t?.code ?? '-'}</Td>
+                      <Td right>
+                        {admin ? (
+                          <ActionForm action={changeDeductionAmount.bind(null, e.id, d.id)} submitLabel="Change" compact>
+                            <input name="amount" aria-label={`${t?.name} amount`} defaultValue={formatPounds(Number(d.amount))} inputMode="decimal"
+                              className="w-24 rounded border border-slate-300 px-2 py-1 text-right tabular-nums" />
+                          </ActionForm>
+                        ) : gbp(Number(d.amount))}
+                      </Td>
+                      <Td>{ukDate(d.start_date)}</Td>
+                      <Td>{ukDate(d.end_date)}</Td>
+                      <Td right>{Number(d.carried_forward) > 0 ? <Chip tone="amber">{gbp(Number(d.carried_forward))}</Chip> : '-'}</Td>
+                      <Td right>
+                        <form action={stopDeduction.bind(null, e.id, d.id)}>
+                          <button className="text-xs text-red-700 hover:underline" aria-label={`Stop ${t?.name}`}>Stop</button>
+                        </form>
+                      </Td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {!admin && deductions.length > 0 && <p className="mt-2 text-xs text-slate-500">Only an administrator can change an amount. Stop it and add it again, or ask an administrator.</p>}
+        <div className="mt-4 border-t border-slate-100 pt-3">
+          <h3 className="mb-2 text-sm font-medium text-slate-700">Add a recurring deduction</h3>
+          <ActionForm action={addDeduction.bind(null, e.id)} submitLabel="Add" resetOnSuccess compact>
+            <div className="grid gap-3 sm:grid-cols-5">
+              <DeductionPicker types={ref.deductionTypes.filter(isPickable).map((t) => ({ id: t.id, name: t.name, code: t.code }))} />
+              <TextField label="Amount (£)" name="amount" id="deduction-amount" required inputMode="decimal" placeholder="10.00" />
+              <TextField label="From (optional)" name="start_date" id="deduction-start" type="date" />
+              <TextField label="Until (optional)" name="end_date" id="deduction-end" type="date" />
+            </div>
+          </ActionForm>
+        </div>
+      </Card>
 
       {preview && (
         <Card className="mt-4">
           <h2 className="font-semibold text-primary-900">Calculation preview</h2>
           <p className="mb-3 text-xs text-slate-500">
-            Full period using the current settings. Overtime and part-period pay are added in a payroll run.
+            A full period with the current settings and the deductions due today. Part periods and per-run changes are added in a payroll run.
           </p>
           <table className="w-full max-w-lg text-sm">
             <tbody className="divide-y divide-slate-100">
-              <tr><Td>Salary</Td><Td right>{gbp(preview.salary)}</Td></tr>
-              <tr><Td>Allowance</Td><Td right>{gbp(preview.allowance)}</Td></tr>
+              {preview.earnings.filter((l) => l.amount !== 0).map((l) => <tr key={l.key}><Td>{l.label}</Td><Td right>{gbp(l.amount)}</Td></tr>)}
               <tr className="font-semibold"><Td>Total pay</Td><Td right>{gbp(preview.totalPay)}</Td></tr>
-              {preview.deductions.map((d) => (
-                <tr key={d.code}><Td className="text-slate-700">{d.label}</Td><Td right>-{gbp(d.amount)}</Td></tr>
+              {preview.deductions.filter((d) => d.amount !== 0).map((d, i) => (
+                <tr key={`${d.key}-${i}`}><Td className="text-slate-700">{d.label}</Td><Td right>-{gbp(d.amount)}</Td></tr>
               ))}
               <tr className="bg-primary-900 font-semibold text-white"><Td>Net pay</Td><Td right>{gbp(preview.netPay)}</Td></tr>
-              <tr className="text-slate-600"><Td>Employer pension (not deducted)</Td><Td right>{gbp(preview.employerPension)}</Td></tr>
-              {preview.creditCarriedForward > 0 && (
-                <tr className="text-amber-900"><Td>Credit carried forward</Td><Td right>{gbp(preview.creditCarriedForward)}</Td></tr>
-              )}
+              {preview.employerPension > 0 && <tr className="text-slate-600"><Td>Employer pension (not deducted)</Td><Td right>{gbp(preview.employerPension)}</Td></tr>}
+              {preview.carriedForward.map((c, i) => (
+                <tr key={`cf-${i}`} className="text-amber-900"><Td>Carried forward to the next run: {ref.deductionTypes.find((t) => (t.engine_key ?? t.id) === c.key)?.name}</Td><Td right>{gbp(c.amount)}</Td></tr>
+              ))}
             </tbody>
           </table>
         </Card>

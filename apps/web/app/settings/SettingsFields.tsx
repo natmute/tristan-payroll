@@ -52,7 +52,7 @@ function CategoryCard({ cat, s }: { cat: Category; s: PayrollSettings }) {
             )}
             <Check name={`on__${cat}__${p.code}`} label="On" on={p.enabled} />
             <Check name={`exempt__${cat}__${p.code}`} label="Not charged to exempt employees" on={p.exemptable} />
-            {cat === 'expat_contractor' && p.code === 'pension' && <Confirm />}
+            {cat !== 'government' && p.code === 'pension' && <Confirm />}
           </div>
         ))}
         {rules.flat.map((f) => (
@@ -61,15 +61,25 @@ function CategoryCard({ cat, s }: { cat: Category; s: PayrollSettings }) {
             <Num name={`flat__${cat}__${f.code}`} label={`${f.label} amount`} value={formatPounds(f.amount)} prefix="£" />
             <Check name={`flaton__${cat}__${f.code}`} label="On" on={f.enabled} />
             <Check name={`flatexempt__${cat}__${f.code}`} label="Not charged to exempt employees" on={f.exemptable} />
-            {f.code === 'disaster' && <Confirm />}
+            {(f.code === 'disaster' || f.code === 'heating_gas' || f.code === 'cdf') && <Confirm />}
           </div>
         ))}
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
           <span className="w-44 text-sm font-medium">Standard hours per period</span>
           <Num name={`hours__${cat}`} label="Standard hours per period" value={String(rules.standardHoursPerPeriod)} />
-          <span className="text-xs text-slate-500">Used for the overtime hourly rate.</span>
+          <span className="text-xs text-slate-500">Used for the overtime hourly rate when overtime is paid from hours.</span>
           <Confirm />
         </div>
+        {rules.voucher.basis === 'cycle' ? (
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <span className="w-44 text-sm font-medium">Salary Voucher pay dates</span>
+            <span className="text-sm">every <Num name={`voucher_length__${cat}`} label="Days between pay dates" value={String(rules.voucher.cycleLengthDays)} suffix="days" /></span>
+            <span className="text-sm">from <input type="date" name={`voucher_anchor__${cat}`} aria-label="A known pay date" defaultValue={rules.voucher.anchorPayDate} className="rounded border border-slate-300 bg-white px-2 py-1 text-sm" /></span>
+            <span className="text-xs text-slate-500">Used to work out the default voucher number.</span>
+          </div>
+        ) : (
+          <p className="text-xs text-slate-500">Salary Voucher default: the month&apos;s position in the voucher year (December = 1 with a 1 December start). <Confirm /></p>
+        )}
       </div>
     </Card>
   );
@@ -79,10 +89,19 @@ export function SettingsFields({ s }: { s: PayrollSettings }) {
   return (
     <div className="space-y-4">
       <CategoryCard cat="government" s={s} />
-      <CategoryCard cat="expat_contractor" s={s} />
+      <CategoryCard cat="expatriate" s={s} />
+      <CategoryCard cat="contractor" s={s} />
 
       <Card>
         <h3 className="mb-3 text-base font-semibold text-primary-900">Overtime</h3>
+        <div className="mb-3 flex flex-wrap items-center gap-3 text-sm">
+          <label htmlFor="overtimeMode" className="w-72">Overtime is paid</label>
+          <select id="overtimeMode" name="overtimeMode" defaultValue={s.overtimeMode} className="rounded border border-slate-300 bg-white px-2 py-1">
+            <option value="fixed">As a fixed amount typed per employee (hours do not change pay)</option>
+            <option value="hours">From hours worked, using the multipliers below</option>
+          </select>
+          <Confirm />
+        </div>
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
           <span>Weekdays and Saturdays <Num name="ot_weekday" label="Overtime multiplier weekdays and Saturdays" value={mult(s.overtime.weekdayAndSaturdayBps)} suffix="x" /></span>
           <span>Sundays and public holidays <Num name="ot_sunday" label="Overtime multiplier Sundays and public holidays" value={mult(s.overtime.sundayAndHolidayBps)} suffix="x" /></span>
@@ -111,7 +130,7 @@ export function SettingsFields({ s }: { s: PayrollSettings }) {
             <Confirm />
           </div>
           <div className="flex flex-wrap items-center gap-3">
-            <Check name="deductionsApplyToOvertime" label="Tax, pension, community service and medical also apply to overtime pay" on={s.deductionsApplyToOvertime} />
+            <Check name="deductionsApplyToAllEarnings" label="Tax, pension, community service and medical tax apply to all four earnings (off: Salary and Responsibility Allowance only)" on={s.deductionsApplyToAllEarnings} />
             <Confirm />
           </div>
           <div className="flex flex-wrap items-center gap-3">
@@ -125,26 +144,26 @@ export function SettingsFields({ s }: { s: PayrollSettings }) {
             <span className="text-xs text-slate-500">compared with the previous run</span>
             <Confirm />
           </div>
-          <p className="text-xs text-slate-500">Rounding is to the nearest penny, half up. Credit larger than net pay is capped and the rest carries forward.</p>
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="w-72">Salary Voucher year starts on (MM-DD)</span>
+            <Num name="voucher_year_start" label="Salary Voucher year start" value={s.salaryVoucher.yearStart} />
+            <span>numbers run 1 to</span>
+            <Num name="voucher_max" label="Highest Salary Voucher number" value={String(s.salaryVoucher.max)} />
+            <Confirm />
+          </div>
+          <p className="text-xs text-slate-500">Rounding is to the nearest penny, half up. Recurring deductions larger than net pay are capped and the rest carries forward.</p>
         </div>
       </Card>
 
-      <Card>
-        <h3 className="mb-3 text-base font-semibold text-primary-900">Payslip</h3>
-        <div className="flex flex-wrap items-center gap-3">
-          <Check name="payslipShowAllLines" label="Show every deduction line on the payslip, even at 0.00 (as on the current paper payslip)" on={s.payslipShowAllLines} />
-          <Confirm />
-        </div>
-        <p className="mt-2 text-xs text-slate-500">Statutory lines are always shown. This changes how payslips look, never an amount.</p>
-      </Card>
 
       <Card>
         <h3 className="mb-3 text-base font-semibold text-primary-900">Leave</h3>
         <div className="space-y-2 text-sm">
-          <div>Annual leave <Num name="leave_annual" label="Annual leave days" value={String(s.leave.annualDays)} suffix="days" /></div>
-          <div>After <Num name="leave_years" label="Years of service for the longer leave" value={String(s.leave.longServiceYears)} suffix="years" /> of service <Num name="leave_long" label="Annual leave days after long service" value={String(s.leave.annualDaysLongService)} suffix="days" /></div>
-          <div>Heads of department, deputies and assistants <Num name="leave_senior" label="Annual leave days for heads, deputies and assistants" value={String(s.leave.annualDaysSenior)} suffix="days" /></div>
-          <div>Sick leave <Num name="leave_sick" label="Sick leave days" value={String(s.leave.sickDays)} suffix="days" /> <Confirm>Leave year not yet confirmed</Confirm></div>
+          <p className="text-xs text-slate-500">Annual leave days come from the leave tiers (New Recruit, Standard, HOD) in Lists &amp; Codes.</p>
+          <div>Sick leave <Num name="leave_sick" label="Sick leave days" value={String(s.leave.sickDays)} suffix="days" /> a year, never carried forward</div>
+          <div>Leave year starts on <Num name="leave_year_start" label="Leave year start" value={s.leave.yearStart} /> (MM-DD) <Confirm /></div>
+          <div>Most annual leave days carried into a new year <Num name="leave_cap" label="Most annual leave days carried forward" value={s.leave.carryForwardCapDays === null ? '' : String(s.leave.carryForwardCapDays)} suffix="days (empty: no cap)" /> <Confirm /></div>
+          <div className="flex flex-wrap items-center gap-3"><Check name="leave_prorata" label="A starter's first year of annual leave is in proportion to the days left" on={s.leave.proRataFirstYear} /> <Confirm /></div>
         </div>
       </Card>
     </div>

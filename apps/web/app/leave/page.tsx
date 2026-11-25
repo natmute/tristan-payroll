@@ -1,78 +1,66 @@
 import Link from 'next/link';
-import { leaveEntitlement, type LeaveTier } from '@tristan/payroll-engine';
 import { db } from '@/lib/supabase';
 import { fetchAll } from '@/lib/fetchAll';
-import { isAdmin } from '@/lib/role';
-import { fullName } from '@/lib/format';
+import { deptLabel, fullName, ukDate } from '@/lib/format';
 import { loadSettings } from '@/lib/payroll';
+import { loadLeaveBalances } from '@/lib/leave';
 import { StaffOnly } from '@/components/StaffOnly';
-import { ActionForm } from '@/components/ActionForm';
 import { Card, Chip, ErrorBox, PageTitle, Td, Th } from '@/components/ui';
-import { setLeaveTaken } from './actions';
 
 export const dynamic = 'force-dynamic';
 
-type Emp = { id: string; employee_no: string; first_name: string; last_name: string; leave_tier: LeaveTier; start_date: string };
-type Bal = { employee_id: string; annual_taken: number; sick_taken: number };
+type Emp = { id: string; first_name: string; last_name: string; departments: { number: number; name: string } | null };
 
-const num = 'w-16 rounded border border-slate-300 bg-white px-2 py-1 text-right text-sm tabular-nums';
-
+// Read-only for now: leave taken (days, date, reason) is entered on this page in the leave step of the full build.
 export default async function LeavePage() {
   const supabase = db();
-  let emps: Emp[], bals: Bal[], settings;
+  const today = new Date().toISOString().slice(0, 10);
+  let emps: Emp[], balances, settings;
   try {
-    [emps, bals, settings] = await Promise.all([
-      fetchAll<Emp>((a, b) => supabase.from('employees').select('id, employee_no, first_name, last_name, leave_tier, start_date')
-        .eq('active', true).order('employee_no').range(a, b).returns<Emp[]>()),
-      fetchAll<Bal>((a, b) => supabase.from('leave_balances').select('employee_id, annual_taken, sick_taken').range(a, b).returns<Bal[]>()),
-      loadSettings(),
+    settings = await loadSettings();
+    [emps, balances] = await Promise.all([
+      fetchAll<Emp>((a, b) => supabase.from('employees').select('id, first_name, last_name, departments(number, name)')
+        .eq('active', true).order('last_name').order('first_name').range(a, b).returns<Emp[]>()),
+      loadLeaveBalances(settings.leave, today),
     ]);
   } catch (e) {
     return <ErrorBox message={(e as Error).message} />;
   }
-  const admin = await isAdmin();
-  const today = new Date().toISOString().slice(0, 10);
-  const taken = new Map(bals.map((b) => [b.employee_id, b]));
+  const year = [...balances.values()][0]?.balance.leaveYear;
 
   return (
     <StaffOnly>
       <PageTitle
         title="Leave"
-        subtitle="Entitlements come from Settings and each person's start date. Leave taken is entered by hand. There are no requests or approvals in this version."
+        subtitle={`Leave year ${year ? `${ukDate(year.start)} to ${ukDate(year.end)}` : '-'}. Annual leave comes from each person's leave tier and unused days carry forward. Sick leave (${settings.leave.sickDays} days) resets each year.`}
       />
       <Card className="mb-4 text-sm text-slate-700">
-        Annual leave: {settings.leave.annualDays} days ({settings.leave.annualDaysLongService} after {settings.leave.longServiceYears} years),
-        or {settings.leave.annualDaysSenior} for heads of department, deputies and assistants. Sick leave: {settings.leave.sickDays} days.{' '}
-        {/* TODO(client): which dates define the leave year, and are half days allowed? */}
-        <Chip tone="amber">Leave year not yet confirmed</Chip>
-        {admin && <> <Link href="/settings" className="text-primary-700 hover:underline">Change entitlements</Link></>}
+        {/* TODO(client): leave year start, cap on carried-forward leave, and half days. */}
+        Entering leave taken (days, date and reason) comes in the next step of the build. There are no requests or approvals.{' '}
+        <Chip tone="amber">Leave year start and carry-forward cap need client confirmation</Chip>
       </Card>
       <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white shadow-sm">
         <table className="min-w-full text-sm">
           <thead>
-            <tr><Th>No.</Th><Th>Name</Th><Th>Rule</Th><Th right>Annual entitled</Th><Th right>Annual taken</Th><Th right>Annual left</Th><Th right>Sick entitled</Th><Th right>Sick taken</Th><Th right>Sick left</Th>{admin && <Th />}</tr>
+            <tr><Th>Name</Th><Th>Department</Th><Th>Tier</Th><Th right>Brought forward</Th><Th right>Annual this year</Th><Th right>Annual taken</Th><Th right>Annual left</Th><Th right>Sick taken</Th><Th right>Sick left</Th><Th right>Leave in Lieu</Th></tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
             {emps.map((e) => {
-              const ent = leaveEntitlement(settings.leave, { tier: e.leave_tier, startDate: e.start_date }, today);
-              const t = taken.get(e.id) ?? { annual_taken: 0, sick_taken: 0 };
-              const form = `leave-${e.id}`;
+              const b = balances.get(e.id);
+              if (!b) return null;
+              const { annual, sick, leaveInLieuDays } = b.balance;
               return (
                 <tr key={e.id}>
-                  <Td>{e.employee_no}</Td>
                   <Td><Link href={`/employees/${e.id}`} className="text-primary-700 hover:underline">{fullName(e)}</Link></Td>
-                  <Td className="text-xs text-slate-600">{e.leave_tier === 'standard' ? 'Standard' : 'Head, deputy or assistant'}</Td>
-                  <Td right>{ent.annual}</Td>
-                  <Td right>{admin ? <input form={form} name="annual_taken" aria-label={`Annual leave taken, ${fullName(e)}`} defaultValue={t.annual_taken} inputMode="numeric" className={num} /> : t.annual_taken}</Td>
-                  <Td right className={ent.annual - t.annual_taken < 0 ? 'font-semibold text-red-800' : ''}>{ent.annual - t.annual_taken}</Td>
-                  <Td right>{ent.sick}</Td>
-                  <Td right>{admin ? <input form={form} name="sick_taken" aria-label={`Sick leave taken, ${fullName(e)}`} defaultValue={t.sick_taken} inputMode="numeric" className={num} /> : t.sick_taken}</Td>
-                  <Td right className={ent.sick - t.sick_taken < 0 ? 'font-semibold text-red-800' : ''}>{ent.sick - t.sick_taken}</Td>
-                  {admin && (
-                    <Td>
-                      <ActionForm action={setLeaveTaken.bind(null, e.id)} submitLabel="Save" compact id={form} />
-                    </Td>
-                  )}
+                  <Td className="text-slate-600">{deptLabel(e.departments)}</Td>
+                  <Td className="text-xs text-slate-600">{b.tier}</Td>
+                  <Td right>{annual.broughtForward}</Td>
+                  <Td right>{annual.entitlement}</Td>
+                  <Td right>{annual.taken}</Td>
+                  <Td right className={annual.remaining < 0 ? 'font-semibold text-red-800' : 'font-semibold'}>{annual.remaining}</Td>
+                  <Td right>{sick.taken}</Td>
+                  <Td right className={sick.remaining < 0 ? 'font-semibold text-red-800' : ''}>{sick.remaining}</Td>
+                  <Td right>{leaveInLieuDays}</Td>
                 </tr>
               );
             })}

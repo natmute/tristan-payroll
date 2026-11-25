@@ -1,6 +1,5 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { db } from '@/lib/supabase';
 import { CATEGORY_LABELS, gbp, monthYear, ukDate } from '@/lib/format';
 import { loadRun } from '@/lib/payroll';
 import { StaffOnly } from '@/components/StaffOnly';
@@ -24,16 +23,9 @@ export default async function PaymentsPage({
   const signature = sp.signature !== '0';
 
   let loaded;
-  let depts: Map<string, string>;
   try {
     loaded = await loadRun(id);
     if (!loaded) notFound();
-    const ids = loaded.lines.map((l) => l.employee_id);
-    const { data, error } = ids.length
-      ? await db().from('employees').select('id, departments(name)').in('id', ids).returns<{ id: string; departments: { name: string } | null }[]>()
-      : { data: [], error: null };
-    if (error) throw new Error(error.message);
-    depts = new Map((data ?? []).map((e) => [e.id, e.departments?.name ?? '']));
   } catch (e) {
     return <ErrorBox message={(e as Error).message} />;
   }
@@ -85,7 +77,7 @@ export default async function PaymentsPage({
                 <tr key={l.id} className="break-inside-avoid">
                   <Td>{i + 1}</Td>
                   <Td>{names.get(l.employee_id)?.name}</Td>
-                  <Td>{depts.get(l.employee_id)}</Td>
+                  <Td>{names.get(l.employee_id)?.department}</Td>
                   <Td right className="font-semibold">{gbp(l.net_pay)}</Td>
                   {signature && <Td className="w-64 border-b border-slate-300">&nbsp;</Td>}
                 </tr>
@@ -103,7 +95,7 @@ export default async function PaymentsPage({
               <div className="flex flex-wrap items-baseline justify-between gap-x-4">
                 <span><strong>Name</strong> {names.get(l.employee_id)?.name}</span>
                 <span><strong>Date</strong> {monthYear(run.pay_date)}</span>
-                <strong>No.{i + 1} {depts.get(l.employee_id)}</strong>
+                <strong>No.{i + 1} {names.get(l.employee_id)?.department}</strong>
               </div>
               <div className="mt-6 flex items-end justify-between gap-6">
                 {signature ? (

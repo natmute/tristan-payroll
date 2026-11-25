@@ -23,7 +23,7 @@ const NAV: Record<Role, { href: string; label: string }[]> = {
 
 // The demo employee list is cached for two minutes, so staff pages do not wait for an extra database call on every click.
 const demoEmployees = unstable_cache(
-  async () => (await db().from('employees').select('id, first_name, last_name').eq('active', true).order('employee_no')).data ?? [],
+  async () => (await db().from('employees').select('id, first_name, last_name').eq('active', true).order('last_name').order('first_name')).data ?? [],
   ['demo-employees'],
   { revalidate: 120 },
 );

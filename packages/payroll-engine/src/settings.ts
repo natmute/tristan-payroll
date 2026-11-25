@@ -167,7 +167,7 @@ export const defaultSettings: PayrollSettings = {
  * Older saved settings may lack newer fields or use older names. Fill the gaps from the defaults,
  * map renamed settings, and drop retired ones (the old 'expat_contractor' category, payslipShowAllLines).
  */
-export function withDefaults(saved: Partial<PayrollSettings> & Record<string, unknown>): PayrollSettings {
+export function withDefaults(saved: Partial<PayrollSettings>): PayrollSettings {
   const {
     payslipShowAllLines: _retired, deductionsApplyToOvertime: oldApplyToOvertime,
     categories: savedCategories, leave: savedLeave, salaryVoucher: savedVoucher, ...rest

@@ -1,7 +1,7 @@
 import { renderToBuffer } from '@react-pdf/renderer';
 import { logAction } from '@/lib/audit';
 import { currentEmployeeId, currentRole } from '@/lib/role';
-import { buildPayslip } from '@/lib/payslip';
+import { buildPayslip, payslipFileName } from '@/lib/payslip';
 import { PayslipPdf } from '@/components/PayslipPdf';
 
 export const dynamic = 'force-dynamic';
@@ -20,8 +20,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ lineId:
       if (!me || data.employeeId !== me || data.draft) return new Response('Not available', { status: 403 });
     }
     const pdf = await renderToBuffer(<PayslipPdf data={data} />);
-    await logAction('payslip.download', 'payslip', lineId, { employee_no: data.employee.no, pay_date: data.payDate, draft: data.draft });
-    const filename = `payslip-${data.employee.no}-${data.payDate}.pdf`;
+    await logAction('payslip.download', 'payslip', lineId, { employee: data.employee.name, salary_voucher: data.salaryVoucher, pay_date: data.payDate, draft: data.draft });
+    const filename = payslipFileName(data);
     return new Response(new Uint8Array(pdf), {
       headers: {
         'Content-Type': 'application/pdf',

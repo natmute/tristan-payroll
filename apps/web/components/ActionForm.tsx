@@ -1,8 +1,9 @@
 'use client';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useRef, useState, useTransition } from 'react';
 
-type Result = { error?: string } | void;
+type Result = { error?: string; redirect?: string } | void;
 
 // Submits to a server action without resetting the form, so a failed or dropped
 // request never loses what the user typed (Starlink can be slow or drop).
@@ -34,6 +35,7 @@ export function ActionForm({
   const [saved, setSaved] = useState(false);
   const [pending, start] = useTransition();
   const ref = useRef<HTMLFormElement>(null);
+  const router = useRouter();
 
   return (
     <form
@@ -48,6 +50,7 @@ export function ActionForm({
           try {
             const result = await action(data);
             if (result && result.error) setError(result.error);
+            else if (result && result.redirect) router.push(result.redirect);
             else {
               setSaved(true);
               if (resetOnSuccess) ref.current?.reset();

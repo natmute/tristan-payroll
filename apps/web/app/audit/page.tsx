@@ -11,7 +11,7 @@ const PAGE_SIZE = 50;
 type Row = { id: string; at: string; actor_role: string; actor_name: string; action: string; entity: string | null; entity_id: string | null; detail: Record<string, unknown> | null };
 
 const ROLE_LABELS: Record<string, string> = { admin: 'Administrator', payroll_officer: 'Payroll officer', employee: 'Employee' };
-const MONEY_KEYS = new Set(['salary', 'allowance', 'amount', 'paid']);
+const MONEY_KEYS = new Set(['amount', 'before', 'after', 'carried_forward']);
 function show(key: string, v: unknown): string {
   if (typeof v === 'number' && MONEY_KEYS.has(key)) return gbp(v);
   if (v === null || v === undefined) return 'none';
@@ -29,7 +29,7 @@ function Detail({ d }: { d: Row['detail'] }) {
   if (before && after && !Array.isArray(d.changes)) {
     for (const k of Object.keys(after)) lines.push(`${k.replace(/_/g, ' ')}: ${show(k, before[k])} to ${show(k, after[k])}`);
   } else if (after && !before) {
-    lines.push(`created: ${Object.entries(after).filter(([k]) => ['first_name', 'last_name', 'name', 'code', 'employee_no'].includes(k)).map(([k, v]) => show(k, v)).join(' ')}`);
+    lines.push(`created: ${Object.entries(after).filter(([k]) => ['first_name', 'last_name', 'name', 'code'].includes(k)).map(([k, v]) => show(k, v)).join(' ')}`);
   }
   for (const [k, v] of Object.entries(d)) {
     if (['changes', 'before', 'after'].includes(k)) continue;
@@ -72,7 +72,7 @@ export default async function AuditPage({
             <label className="text-sm"><span className="mb-1 block text-slate-600">Area</span>
               <select name="area" defaultValue={sp.area ?? ''} className={field}>
                 <option value="">All</option>
-                {[['run', 'Payroll runs'], ['settings', 'Settings'], ['employee', 'Employees'], ['deduction', 'Deductions'], ['credit', 'Credit purchases'],
+                {[['run', 'Payroll runs'], ['settings', 'Settings'], ['employee', 'Employees'], ['deduction', 'Deductions'], 
                   ['department', 'Departments'], ['grade', 'Pay grades'], ['payslip', 'Payslips'], ['leave', 'Leave'], ['role', 'Role switches']]
                   .map(([v, l]) => <option key={v} value={v}>{l}</option>)}
               </select>

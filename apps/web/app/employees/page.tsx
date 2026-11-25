@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { db } from '@/lib/supabase';
-import { CATEGORY_LABELS, fullName, gbp } from '@/lib/format';
+import { CATEGORY_LABELS, deptLabel, fullName, gbp } from '@/lib/format';
 import type { Category } from '@tristan/payroll-engine';
 import { StaffOnly } from '@/components/StaffOnly';
 import { Card, Chip, EmptyState, ErrorBox, PageTitle, Td, Th } from '@/components/ui';
@@ -8,9 +8,9 @@ import { Card, Chip, EmptyState, ErrorBox, PageTitle, Td, Th } from '@/component
 export const dynamic = 'force-dynamic';
 
 type Row = {
-  id: string; employee_no: string; first_name: string; last_name: string; category: Category;
-  salary: number; allowance: number; active: boolean; end_date: string | null;
-  departments: { name: string } | null; pay_grades: { code: string } | null;
+  id: string; first_name: string; last_name: string; category: Category; active: boolean; end_date: string | null;
+  hours_locked: boolean; working_hours_per_period: number | string | null;
+  departments: { number: number; name: string } | null; pay_grades: { code: string } | null;
 };
 
 export default async function EmployeesPage({
@@ -23,24 +23,26 @@ export default async function EmployeesPage({
 
   let query = supabase
     .from('employees')
-    .select('id, employee_no, first_name, last_name, category, salary, allowance, active, end_date, departments(name), pay_grades(code)')
-    .order('employee_no');
+    .select('id, first_name, last_name, category, active, end_date, hours_locked, working_hours_per_period, departments(number, name), pay_grades(code)')
+    .order('last_name').order('first_name');
   // Strip characters that have a meaning inside a PostgREST filter string.
   const term = q.replace(/[,()%*]/g, ' ').trim();
-  if (term) query = query.or(`first_name.ilike.%${term}%,last_name.ilike.%${term}%,employee_no.ilike.%${term}%`);
+  if (term) query = query.or(`first_name.ilike.%${term}%,last_name.ilike.%${term}%`);
   if (category) query = query.eq('category', category);
   if (dept) query = query.eq('department_id', dept);
   if (grade === 'none') query = query.is('pay_grade_id', null);
   else if (grade) query = query.eq('pay_grade_id', grade);
-  if (email === 'none') query = query.is('email', null); // linked from the dashboard
+  if (email === 'none') query = query.is('personal_email', null); // linked from the dashboard
   if (status === 'active') query = query.eq('active', true);
   if (status === 'inactive') query = query.eq('active', false);
 
-  const [{ data, error }, { data: depts }, { data: grades }] = await Promise.all([
+  const [{ data, error }, { data: depts }, { data: grades }, { data: salaries }] = await Promise.all([
     query.returns<Row[]>(),
-    supabase.from('departments').select('id, name').order('name'),
-    supabase.from('pay_grades').select('id, code').order('code'),
+    supabase.from('departments').select('id, number, name').order('number'),
+    supabase.from('pay_grades').select('id, code').order('band').order('level'),
+    supabase.from('employee_earnings').select('employee_id, amount, earning_types!inner(engine_key)').eq('earning_types.engine_key', 'salary'),
   ]);
+  const salaryOf = new Map((salaries ?? []).map((s) => [s.employee_id as string, Number(s.amount)]));
 
   const field = 'rounded border border-slate-300 bg-white px-2 py-1.5 text-sm';
   return (
@@ -58,7 +60,7 @@ export default async function EmployeesPage({
         <form className="flex flex-wrap items-end gap-3" role="search">
           <label className="text-sm">
             <span className="mb-1 block text-slate-600">Search</span>
-            <input name="q" defaultValue={q} placeholder="Name or number" className={field} />
+            <input name="q" defaultValue={q} placeholder="First or last name" className={field} />
           </label>
           <label className="text-sm">
             <span className="mb-1 block text-slate-600">Category</span>
@@ -71,7 +73,7 @@ export default async function EmployeesPage({
             <span className="mb-1 block text-slate-600">Department</span>
             <select name="dept" defaultValue={dept} className={field}>
               <option value="">All</option>
-              {depts?.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+              {depts?.map((d) => <option key={d.id} value={d.id}>{deptLabel(d)}</option>)}
             </select>
           </label>
           <label className="text-sm">
@@ -102,18 +104,17 @@ export default async function EmployeesPage({
         <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white shadow-sm">
           <table className="min-w-full text-sm">
             <thead>
-              <tr><Th>No.</Th><Th>Name</Th><Th>Department</Th><Th>Category</Th><Th>Grade</Th><Th right>Salary</Th><Th right>Allowance</Th><Th>Status</Th></tr>
+              <tr><Th>Name</Th><Th>Department</Th><Th>Category</Th><Th>Grade</Th><Th right>Salary</Th><Th right>Hours</Th><Th>Status</Th></tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {data.map((e) => (
                 <tr key={e.id} className="hover:bg-primary-50">
-                  <Td>{e.employee_no}</Td>
                   <Td><Link href={`/employees/${e.id}`} className="font-medium text-primary-700 hover:underline">{fullName(e)}</Link></Td>
-                  <Td>{e.departments?.name ?? '-'}</Td>
+                  <Td>{deptLabel(e.departments)}</Td>
                   <Td>{CATEGORY_LABELS[e.category]}</Td>
                   <Td>{e.pay_grades?.code ?? '-'}</Td>
-                  <Td right>{gbp(e.salary)}</Td>
-                  <Td right>{gbp(e.allowance)}</Td>
+                  <Td right>{gbp(salaryOf.get(e.id) ?? 0)}</Td>
+                  <Td right>{e.working_hours_per_period === null ? '-' : Number(e.working_hours_per_period)}{e.hours_locked && <span className="ml-1 text-xs text-slate-500">(locked)</span>}</Td>
                   <Td>{e.active ? <Chip tone="green">Active</Chip> : <Chip>Inactive</Chip>}</Td>
                 </tr>
               ))}

@@ -2,7 +2,9 @@ import { parsePounds } from '@tristan/payroll-engine';
 
 // Helpers for server actions. A FormError is shown to the user; anything else is a real fault.
 export class FormError extends Error {}
-export type ActionResult = { error?: string } | void;
+/** `redirect`: where the form goes after a successful save. Actions return it instead of calling Next's redirect(),
+ * which throws and made the form briefly show a false "could not reach the server" message. */
+export type ActionResult = { error?: string; redirect?: string } | void;
 
 export const text = (fd: FormData, key: string) => String(fd.get(key) ?? '').trim();
 export const optText = (fd: FormData, key: string) => text(fd, key) || null;

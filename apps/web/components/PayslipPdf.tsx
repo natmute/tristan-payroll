@@ -34,7 +34,7 @@ const Line = ({ label, amount, minus }: { label: string; amount: number; minus?:
 export function PayslipPdf({ data }: { data: PayslipData }) {
   const e = data.employee;
   return (
-    <Document title={`Payslip ${e.no} ${data.payDate}`} author="Government of Tristan da Cunha">
+    <Document title={`Payslip ${e.name} ${data.payDate}`} author="Government of Tristan da Cunha">
       <Page size="A4" style={s.page}>
         <View style={s.header}>
           <View style={s.brand}>
@@ -54,7 +54,7 @@ export function PayslipPdf({ data }: { data: PayslipData }) {
 
         <View style={s.box}>
           <View style={s.field}><Text style={s.label}>Employee</Text><Text>{e.name}</Text></View>
-          <View style={s.field}><Text style={s.label}>Number</Text><Text>{e.no}</Text></View>
+          <View style={s.field}><Text style={s.label}>Salary Voucher</Text><Text>{data.salaryVoucher ?? '-'}</Text></View>
           <View style={s.field}><Text style={s.label}>Category</Text><Text>{data.categoryLabel}</Text></View>
           <View style={s.field}><Text style={s.label}>Department</Text><Text>{e.department}</Text></View>
           <View style={s.field}><Text style={s.label}>Grade</Text><Text>{e.grade}</Text></View>
@@ -66,11 +66,11 @@ export function PayslipPdf({ data }: { data: PayslipData }) {
         )}
 
         <Text style={s.heading}>Earnings</Text>
-        {data.earnings.map((l) => <Line key={l.code} label={l.detail ? `${l.label} (${l.detail})` : l.label} amount={l.amount} />)}
+        {data.earnings.map((l) => <Line key={l.key} label={l.detail ? `${l.label} (${l.detail})` : l.label} amount={l.amount} />)}
         <View style={s.total}><Text>Total</Text><Text>{gbp(data.total)}</Text></View>
 
         <Text style={s.heading}>Deductions</Text>
-        {data.deductions.map((l) => <Line key={l.code} label={l.label} amount={l.amount} minus />)}
+        {data.deductions.map((l, i) => <Line key={`${l.key}-${i}`} label={l.label} amount={l.amount} minus />)}
 
         <View style={s.net}><Text>Net pay</Text><Text>{gbp(data.net)}</Text></View>
 
@@ -80,10 +80,12 @@ export function PayslipPdf({ data }: { data: PayslipData }) {
         <Line label="Pension (employee)" amount={data.ytd.totals.pension} />
         <Line label="Net pay" amount={data.ytd.totals.net} />
 
-        <Text style={s.note}>Employer pension contribution (paid by the employer, not deducted from you): {gbp(data.employerPension)}</Text>
-        {data.creditCarriedForward > 0 && (
-          <Text style={s.note}>Credit balance carried forward to the next pay: {gbp(data.creditCarriedForward)}</Text>
+        {data.employerPension > 0 && (
+          <Text style={s.note}>Employer contribution, pension (paid by the employer, not deducted from you): {gbp(data.employerPension)}</Text>
         )}
+        {data.carriedForward.map((c) => (
+          <Text key={c.key} style={s.note}>{c.label}: {gbp(c.amount)} could not be taken this time and is carried forward to the next pay.</Text>
+        ))}
 
       </Page>
     </Document>

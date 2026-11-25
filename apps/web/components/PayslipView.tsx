@@ -39,7 +39,7 @@ export function PayslipView({ p }: { p: PayslipData }) {
 
       <dl className="mt-4 grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
         <Field label="Employee">{e.name}</Field>
-        <Field label="Number">{e.no}</Field>
+        <Field label="Salary Voucher">{p.salaryVoucher ?? '-'}</Field>
         <Field label="Category">{p.categoryLabel}</Field>
         <Field label="Department">{e.department}</Field>
         <Field label="Grade">{e.grade}</Field>
@@ -53,11 +53,11 @@ export function PayslipView({ p }: { p: PayslipData }) {
       <table className="mt-4 w-full text-sm">
         <tbody className="divide-y divide-slate-100">
           <tr><td colSpan={2} className="pt-2 text-xs font-semibold uppercase tracking-wide text-primary-900">Earnings</td></tr>
-          {p.earnings.map((l) => <tr key={l.code}><Td>{l.label}{l.detail && <span className="block text-xs text-slate-500">{l.detail}</span>}</Td><Td right>{gbp(l.amount)}</Td></tr>)}
+          {p.earnings.map((l) => <tr key={l.key}><Td>{l.label}{l.detail && <span className="block text-xs text-slate-500">{l.detail}</span>}</Td><Td right>{gbp(l.amount)}</Td></tr>)}
           <tr className="bg-slate-100 font-semibold"><Td>Total</Td><Td right>{gbp(p.total)}</Td></tr>
           <tr><td colSpan={2} className="pt-3 text-xs font-semibold uppercase tracking-wide text-primary-900">Deductions</td></tr>
-          {p.deductions.map((l) => (
-            <tr key={l.code}>
+          {p.deductions.map((l, i) => (
+            <tr key={`${l.key}-${i}`}>
               <Td>{l.label}{l.detail && <span className="block text-xs text-slate-500">{l.detail}</span>}</Td>
               <Td right>{l.amount > 0 ? '-' : ''}{gbp(l.amount)}</Td>
             </tr>
@@ -78,10 +78,12 @@ export function PayslipView({ p }: { p: PayslipData }) {
         </tbody>
       </table>
 
-      <p className="mt-3 text-xs text-slate-600">Employer pension contribution (paid by the employer, not deducted from the employee): {gbp(p.employerPension)}</p>
-      {p.creditCarriedForward > 0 && (
-        <p className="mt-1 text-xs text-amber-900">Credit balance carried forward to the next pay: {gbp(p.creditCarriedForward)}</p>
+      {p.employerPension > 0 && (
+        <p className="mt-3 text-xs text-slate-600">Employer contribution, pension (paid by the employer, not deducted from the employee): {gbp(p.employerPension)}</p>
       )}
+      {p.carriedForward.map((c) => (
+        <p key={c.key} className="mt-1 text-xs text-amber-900">{c.label}: {gbp(c.amount)} could not be taken this time and is carried forward to the next pay.</p>
+      ))}
       {p.rates.length > 0 && <p className="mt-1 text-xs text-slate-500">Rates applied: {p.rates.join(', ')}.</p>}
     </Card>
   );

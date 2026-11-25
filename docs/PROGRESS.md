@@ -15,13 +15,22 @@ The rules, conventions and open questions live in `CLAUDE.md`. This file records
    `npm run db:check` checks the seeded data (reference lists, the 7 sample-sheet employees, constraints, re-running the seed).
    Without the scripts: run each migration file in order in the Supabase SQL Editor, then `seed.sql`.
 4. `npm run dev`, then open http://localhost:3000.
-5. `npm test` runs the engine tests.
+5. `npm test` runs the engine tests and the web app's unit tests. `npm run typecheck --workspace @tristan/web` type-checks the app.
 
-**25 Nov 2026: the database follows the change request, the app does not yet.** The schema and seed match
-`docs/CHANGE_REQUEST_2026-11-24.md` (three categories, real departments and codes, earning types, grades A1 to E11,
-leave tiers and leave taken, Salary Voucher on runs; employee numbers and credit purchases removed). The engine and
-screens are updated in the next steps, so most app pages fail against the new database until then. The October demo
-runs (`db:history`) were removed with the old schema and come back after the engine step.
+**Change request of 24 Nov 2026, status.** Database (migrations, seed), engine, and employee and run screens are done.
+- Employees: no employee numbers; category, department ("12 - Telecommunications"), grade, leave tier; salary and the
+  other three earnings as standing amounts; working hours with Lock / Unlock; recurring deductions with dates (the code
+  fills in read-only; only an administrator changes an amount; stopping keeps the row). No credit purchases.
+- Payroll run: step 1 set-up has the Salary Voucher dropdown (pre-filled from the pay date; above 13, an administrator
+  sets it); step 2 (`/payroll/<run>/entry`) edits the four earnings for this run and the hours of unlocked staff (locked
+  hours are read-only). Recalculate keeps what was changed for the run. Finalising writes carried-forward deduction
+  shortfalls back to the employee (done by the app after `finalise_pay_run`; move it into that function for atomicity).
+- Only adjusted to keep working, redone in later steps: payslip and PDF (voucher and £0.00 lines hidden done; leave block
+  and the three buttons to come), leave page (read-only until leave entry), dashboards (department totals to come),
+  departments and grades (Lists & Codes to come). There is no CSV import (none existed; not built).
+- Known: the full browser test sometimes logs a React hydration warning (#418) on a random page in the production
+  build. Not reproducible on plain reloads (36 tries, dev and production); functionality is unaffected. Investigate.
+- The October demo runs (`db:history`) are not back yet.
 
 Supabase project region is eu-west-1 (Ireland). Hosting must be UK/EU. See the data-residency question below.
 

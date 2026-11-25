@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation';
 import { db } from '@/lib/supabase';
 import { fullName } from '@/lib/format';
+import { loadReference } from '@/lib/reference';
 import { StaffOnly } from '@/components/StaffOnly';
 import { Card, ErrorBox, PageTitle } from '@/components/ui';
 import { EmployeeForm, type EmployeeValues } from '../../EmployeeForm';
@@ -12,24 +13,29 @@ export default async function EditEmployeePage({ params }: { params: Promise<{ i
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const supabase = db();
-  const [emp, depts, grades] = await Promise.all([
+  let ref;
+  try {
+    ref = await loadReference();
+  } catch (e) {
+    return <ErrorBox message={(e as Error).message} />;
+  }
+  const [emp, earnings] = await Promise.all([
     supabase.from('employees').select('*').eq('id', id).maybeSingle<EmployeeValues>(),
-    supabase.from('departments').select('id, name, category').order('name'),
-    supabase.from('pay_grades').select('id, code, name').order('code'),
+    supabase.from('employee_earnings').select('earning_type_id, amount').eq('employee_id', id),
   ]);
-  const error = emp.error ?? depts.error ?? grades.error;
+  const error = emp.error ?? earnings.error;
   if (error) return <ErrorBox message={error.message} />;
   if (!emp.data) notFound();
 
   return (
     <StaffOnly>
-      <PageTitle title={`Edit ${fullName(emp.data)}`} subtitle={`Every change is recorded in the audit log.`} />
+      <PageTitle title={`Edit ${fullName(emp.data)}`} subtitle="Every change is recorded in the audit log." />
       <Card>
         <EmployeeForm
           action={updateEmployee.bind(null, id)}
           initial={emp.data}
-          departments={depts.data ?? []}
-          grades={grades.data ?? []}
+          earnings={Object.fromEntries((earnings.data ?? []).map((r) => [r.earning_type_id, Number(r.amount)]))}
+          lists={ref}
           cancelHref={`/employees/${id}`}
         />
       </Card>

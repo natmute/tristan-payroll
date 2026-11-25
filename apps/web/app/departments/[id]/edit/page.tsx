@@ -11,7 +11,7 @@ export const dynamic = 'force-dynamic';
 export default async function EditDepartmentPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
-  const { data, error } = await db().from('departments').select('code, name, category').eq('id', id).maybeSingle();
+  const { data, error } = await db().from('departments').select('number, name, salary_code, second_code, employer_pension_code, employer_pension_exempt, active').eq('id', id).maybeSingle();
   if (error) return <ErrorBox message={error.message} />;
   if (!data) notFound();
   return (

@@ -1,8 +1,8 @@
 import 'server-only';
-import type { Category, PayrollSettings } from '@tristan/payroll-engine';
+import { CATEGORIES, parseMonthDay, type PayrollSettings } from '@tristan/payroll-engine';
 import { db } from './supabase';
 import { CATEGORY_LABELS, gbp } from './format';
-import { FormError, checked, pence, scaled, text, whole } from './form';
+import { FormError, checked, isoDate, pence, scaled, text, whole } from './form';
 import { pct } from './payroll';
 
 export type VersionRow = {
@@ -17,10 +17,20 @@ export async function loadVersions(): Promise<VersionRow[]> {
   return data ?? [];
 }
 
+/** "12-01" style yearly start date, checked. */
+function monthDay(raw: string, label: string): string {
+  try {
+    parseMonthDay(raw);
+  } catch {
+    throw new FormError(`${label} must be a day of the year written MM-DD, for example 12-01 for 1 December.`);
+  }
+  return raw;
+}
+
 // The form names its inputs like pct__government__tax, so one function can read them all back.
 export function applyForm(base: PayrollSettings, fd: FormData): PayrollSettings {
   const next: PayrollSettings = structuredClone(base);
-  for (const cat of Object.keys(next.categories) as Category[]) {
+  for (const cat of CATEGORIES) {
     const rules = next.categories[cat];
     const where = CATEGORY_LABELS[cat];
     rules.standardHoursPerPeriod = whole(text(fd, `hours__${cat}`), `${where}: standard hours per period`, 1, 400);
@@ -35,23 +45,36 @@ export function applyForm(base: PayrollSettings, fd: FormData): PayrollSettings 
       f.enabled = checked(fd, `flaton__${cat}__${f.code}`);
       f.exemptable = checked(fd, `flatexempt__${cat}__${f.code}`);
     }
+    if (rules.voucher.basis === 'cycle') {
+      rules.voucher = {
+        basis: 'cycle',
+        anchorPayDate: isoDate(text(fd, `voucher_anchor__${cat}`), `${where}: a known pay date`),
+        cycleLengthDays: whole(text(fd, `voucher_length__${cat}`), `${where}: days between pay dates`, 1, 366),
+      };
+    }
   }
+  const mode = text(fd, 'overtimeMode');
+  if (mode !== 'fixed' && mode !== 'hours') throw new FormError('Choose how overtime is paid.');
+  next.overtimeMode = mode;
   next.overtime.weekdayAndSaturdayBps = scaled(text(fd, 'ot_weekday'), 10_000, 'Overtime multiplier (weekdays and Saturdays)', 50_000);
   next.overtime.sundayAndHolidayBps = scaled(text(fd, 'ot_sunday'), 10_000, 'Overtime multiplier (Sundays and public holidays)', 50_000);
   const basis = text(fd, 'proRataBasis');
   if (basis !== 'calendar_days' && basis !== 'working_days') throw new FormError('Choose how part periods are counted.');
   next.proRataBasis = basis;
-  next.deductionsApplyToOvertime = checked(fd, 'deductionsApplyToOvertime');
-  next.payslipShowAllLines = checked(fd, 'payslipShowAllLines');
+  next.deductionsApplyToAllEarnings = checked(fd, 'deductionsApplyToAllEarnings');
   next.taxYearStartMonth = whole(text(fd, 'taxYearStartMonth'), 'Tax year start month', 1, 12);
   next.transferCommissionBps = scaled(text(fd, 'transferCommission'), 100, 'Transfer commission', 10_000);
   next.netChangeWarningBps = scaled(text(fd, 'netChangeWarning'), 100, 'Net pay change warning', 100_000);
+  next.salaryVoucher = {
+    yearStart: monthDay(text(fd, 'voucher_year_start'), 'Salary Voucher year start'),
+    max: whole(text(fd, 'voucher_max'), 'Highest Salary Voucher number', 1, 99),
+  };
+  const cap = text(fd, 'leave_cap');
   next.leave = {
-    annualDays: whole(text(fd, 'leave_annual'), 'Annual leave days', 0, 366),
-    annualDaysLongService: whole(text(fd, 'leave_long'), 'Annual leave days after long service', 0, 366),
-    longServiceYears: whole(text(fd, 'leave_years'), 'Years of service for the longer leave', 0, 60),
-    annualDaysSenior: whole(text(fd, 'leave_senior'), 'Annual leave days for heads, deputies and assistants', 0, 366),
     sickDays: whole(text(fd, 'leave_sick'), 'Sick leave days', 0, 366),
+    yearStart: monthDay(text(fd, 'leave_year_start'), 'Leave year start'),
+    carryForwardCapDays: cap === '' ? null : whole(cap, 'Most annual leave days carried forward', 0, 999),
+    proRataFirstYear: checked(fd, 'leave_prorata'),
   };
   return next;
 }
@@ -61,7 +84,7 @@ const onOff = (b: boolean) => (b ? 'on' : 'off');
 /** Plain-English list of what changed between two versions. Used on screen and in the audit log. */
 export function describeChanges(before: PayrollSettings, after: PayrollSettings): string[] {
   const out: string[] = [];
-  for (const cat of Object.keys(after.categories) as Category[]) {
+  for (const cat of CATEGORIES) {
     const a = after.categories[cat];
     const b = before.categories[cat];
     const where = CATEGORY_LABELS[cat];
@@ -81,20 +104,24 @@ export function describeChanges(before: PayrollSettings, after: PayrollSettings)
       if (o.enabled !== f.enabled) out.push(`${where}: ${f.label} ${onOff(o.enabled)} to ${onOff(f.enabled)}`);
       if (o.exemptable !== f.exemptable) out.push(`${where}: ${f.label} ${f.exemptable ? 'no longer charged' : 'now charged'} to exempt employees`);
     }
+    if (JSON.stringify(a.voucher) !== JSON.stringify(b.voucher) && a.voucher.basis === 'cycle' && b.voucher.basis === 'cycle') {
+      out.push(`${where}: Salary Voucher pay dates every ${b.voucher.cycleLengthDays} days from ${b.voucher.anchorPayDate} to every ${a.voucher.cycleLengthDays} days from ${a.voucher.anchorPayDate}`);
+    }
   }
   const mult = (bps: number) => `${pct(bps / 100)}`.replace('%', 'x');
+  if (before.overtimeMode !== after.overtimeMode) out.push(`Overtime paid ${before.overtimeMode === 'fixed' ? 'as a fixed amount' : 'from hours'} to ${after.overtimeMode === 'fixed' ? 'as a fixed amount' : 'from hours'}`);
   if (before.overtime.weekdayAndSaturdayBps !== after.overtime.weekdayAndSaturdayBps) out.push(`Overtime weekdays and Saturdays ${mult(before.overtime.weekdayAndSaturdayBps)} to ${mult(after.overtime.weekdayAndSaturdayBps)}`);
   if (before.overtime.sundayAndHolidayBps !== after.overtime.sundayAndHolidayBps) out.push(`Overtime Sundays and public holidays ${mult(before.overtime.sundayAndHolidayBps)} to ${mult(after.overtime.sundayAndHolidayBps)}`);
   if (before.proRataBasis !== after.proRataBasis) out.push(`Part periods counted by ${before.proRataBasis === 'calendar_days' ? 'calendar' : 'working'} days to ${after.proRataBasis === 'calendar_days' ? 'calendar' : 'working'} days`);
-  if (before.deductionsApplyToOvertime !== after.deductionsApplyToOvertime) out.push(`Deductions apply to overtime: ${onOff(before.deductionsApplyToOvertime)} to ${onOff(after.deductionsApplyToOvertime)}`);
-  if (before.payslipShowAllLines !== after.payslipShowAllLines) out.push(`Payslips show every line: ${onOff(before.payslipShowAllLines)} to ${onOff(after.payslipShowAllLines)}`);
+  if (before.deductionsApplyToAllEarnings !== after.deductionsApplyToAllEarnings) out.push(`Percentage deductions on all earnings: ${onOff(before.deductionsApplyToAllEarnings)} to ${onOff(after.deductionsApplyToAllEarnings)}`);
   if (before.taxYearStartMonth !== after.taxYearStartMonth) out.push(`Tax year starts in month ${before.taxYearStartMonth} to month ${after.taxYearStartMonth}`);
   if (before.transferCommissionBps !== after.transferCommissionBps) out.push(`Transfer commission ${pct(before.transferCommissionBps)} to ${pct(after.transferCommissionBps)}`);
   if (before.netChangeWarningBps !== after.netChangeWarningBps) out.push(`Net pay change warning ${pct(before.netChangeWarningBps)} to ${pct(after.netChangeWarningBps)}`);
-  const l: [keyof PayrollSettings['leave'], string][] = [
-    ['annualDays', 'Annual leave days'], ['annualDaysLongService', 'Annual leave days after long service'],
-    ['longServiceYears', 'Years for the longer leave'], ['annualDaysSenior', 'Annual leave days for heads, deputies and assistants'], ['sickDays', 'Sick leave days'],
-  ];
-  for (const [k, label] of l) if (before.leave[k] !== after.leave[k]) out.push(`${label} ${before.leave[k]} to ${after.leave[k]}`);
+  if (before.salaryVoucher.yearStart !== after.salaryVoucher.yearStart) out.push(`Salary Voucher year starts ${before.salaryVoucher.yearStart} to ${after.salaryVoucher.yearStart}`);
+  if (before.salaryVoucher.max !== after.salaryVoucher.max) out.push(`Highest Salary Voucher number ${before.salaryVoucher.max} to ${after.salaryVoucher.max}`);
+  if (before.leave.sickDays !== after.leave.sickDays) out.push(`Sick leave days ${before.leave.sickDays} to ${after.leave.sickDays}`);
+  if (before.leave.yearStart !== after.leave.yearStart) out.push(`Leave year starts ${before.leave.yearStart} to ${after.leave.yearStart}`);
+  if (before.leave.carryForwardCapDays !== after.leave.carryForwardCapDays) out.push(`Most annual leave carried forward ${before.leave.carryForwardCapDays ?? 'no cap'} to ${after.leave.carryForwardCapDays ?? 'no cap'}`);
+  if (before.leave.proRataFirstYear !== after.leave.proRataFirstYear) out.push(`First-year annual leave pro-rated: ${onOff(before.leave.proRataFirstYear)} to ${onOff(after.leave.proRataFirstYear)}`);
   return out;
 }

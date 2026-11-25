@@ -19,7 +19,7 @@ export async function setRole(formData: FormData) {
     employeeId = /^[0-9a-f-]{36}$/i.test(chosen) ? chosen : employeeBefore;
     if (!employeeId) {
       // First time as an employee: start with the first active employee.
-      const { data } = await db().from('employees').select('id').eq('active', true).order('employee_no').limit(1).maybeSingle();
+      const { data } = await db().from('employees').select('id').eq('active', true).order('last_name').order('first_name').limit(1).maybeSingle();
       employeeId = data?.id ?? null;
     }
     if (employeeId) jar.set('demo_employee', employeeId, { path: '/', sameSite: 'lax' });

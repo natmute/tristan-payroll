@@ -11,7 +11,7 @@ export const dynamic = 'force-dynamic';
 export default async function EditGradePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
-  const { data, error } = await db().from('pay_grades').select('code, name').eq('id', id).maybeSingle();
+  const { data, error } = await db().from('pay_grades').select('code, band, level, active').eq('id', id).maybeSingle();
   if (error) return <ErrorBox message={error.message} />;
   if (!data) notFound();
   return (

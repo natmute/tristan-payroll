@@ -62,8 +62,14 @@ export function addDays(iso: string, days: number): string {
 
 export const CATEGORY_LABELS: Record<Category, string> = {
   government: 'Government',
-  expat_contractor: 'Expats and Contractors',
+  expatriate: 'Expatriate',
+  contractor: 'Contractor',
 };
+
+/** Departments are shown with their number, as the client does: "12 - Telecommunications". */
+export function deptLabel(d: { number: number; name: string } | null | undefined): string {
+  return d ? `${d.number} - ${d.name}` : '-';
+}
 
 export const CYCLE_LABELS: Record<string, string> = {
   four_weekly: 'Every 4 weeks',
