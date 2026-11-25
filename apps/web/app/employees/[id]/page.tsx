@@ -1,6 +1,8 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { calculatePayslip, deductionsDue, formatPounds, type Category } from '@tristan/payroll-engine';
+import { calculatePayslip, deductionsDue, formatPounds, yearContaining, type Category } from '@tristan/payroll-engine';
+import { loadLeaveBalances, loadLeaveEntries, loadLeaveReasons } from '@/lib/leave';
+import { BalanceFigures, LeaveEntries, LeaveRules, LieuForm, RecordLeaveForm } from '../../leave/LeaveParts';
 import { db } from '@/lib/supabase';
 import { isAdmin } from '@/lib/role';
 import { loadRunEmployees, loadSettings } from '@/lib/payroll';
@@ -64,6 +66,19 @@ export default async function EmployeePage({ params }: { params: Promise<{ id: s
   const deductions = (deds.data ?? []).sort((a, b) => (typeOf.get(a.deduction_type_id)?.display_order ?? 0) - (typeOf.get(b.deduction_type_id)?.display_order ?? 0));
   const runEmp = forRun.employees.find((x) => x.id === id);
   const hours = e.working_hours_per_period === null ? null : Number(e.working_hours_per_period);
+
+  // Leave for the current leave year. Every figure comes from the engine's leaveBalance.
+  const leaveYear = yearContaining(new Date().toISOString().slice(0, 10), settings.leave.yearStart);
+  let leave, leaveEntries, reasons;
+  try {
+    [leave, leaveEntries, reasons] = await Promise.all([
+      loadLeaveBalances(settings.leave, new Date().toISOString().slice(0, 10), [id]).then((m) => m.get(id)),
+      loadLeaveEntries(leaveYear.start, leaveYear.end, id),
+      loadLeaveReasons(),
+    ]);
+  } catch (err) {
+    return <ErrorBox message={(err as Error).message} />;
+  }
 
   // Preview: a full period with the current settings and the deductions due today. Real runs add part periods and per-run edits.
   const today = new Date().toISOString().slice(0, 10);
@@ -185,6 +200,36 @@ export default async function EmployeePage({ params }: { params: Promise<{ id: s
               <TextField label="Until (optional)" name="end_date" id="deduction-end" type="date" />
             </div>
           </ActionForm>
+        </div>
+      </Card>
+
+      <Card className="mt-4">
+        <h2 id="leave" className="mb-1 font-semibold text-primary-900">Leave</h2>
+        <p className="mb-3 text-xs text-slate-500">Leave year {ukDate(leaveYear.start)} to {ukDate(leaveYear.end)}. {admin ? 'Leave is recorded by an administrator.' : 'Only an administrator records leave.'} No requests or approvals.</p>
+        <div className="grid gap-6 lg:grid-cols-2">
+          <div>
+            {leave ? <BalanceFigures balance={leave.balance} tier={leave.tier} /> : <p className="text-sm text-slate-600">No leave tier set.</p>}
+            {admin && leave && (
+              <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
+                <span className="text-slate-600">Change Leave in Lieu days</span>
+                <LieuForm employeeId={e.id} value={leave.balance.leaveInLieuDays} label={fullName(e)} />
+              </div>
+            )}
+          </div>
+          <details className="text-sm">
+            <summary className="cursor-pointer text-primary-700">Leave rules and open questions</summary>
+            <div className="mt-2"><LeaveRules settings={settings} /></div>
+          </details>
+        </div>
+        {admin && (
+          <div className="mt-4 border-t border-slate-100 pt-3">
+            <h3 className="mb-2 text-sm font-medium text-slate-700">Record leave taken</h3>
+            <RecordLeaveForm reasons={reasons} employeeId={e.id} idPrefix="emp-leave" />
+          </div>
+        )}
+        <div className="mt-4 border-t border-slate-100 pt-3">
+          <h3 className="mb-2 text-sm font-medium text-slate-700">Leave taken this leave year</h3>
+          <LeaveEntries entries={leaveEntries} admin={admin} showEmployee={false} />
         </div>
       </Card>
 

@@ -161,9 +161,15 @@ export function SettingsFields({ s }: { s: PayrollSettings }) {
         <div className="space-y-2 text-sm">
           <p className="text-xs text-slate-500">Annual leave days come from the leave tiers (New Recruit, Standard, HOD) in Lists &amp; Codes.</p>
           <div>Sick leave <Num name="leave_sick" label="Sick leave days" value={String(s.leave.sickDays)} suffix="days" /> a year, never carried forward</div>
-          <div>Leave year starts on <Num name="leave_year_start" label="Leave year start" value={s.leave.yearStart} /> (MM-DD) <Confirm /></div>
-          <div>Most annual leave days carried into a new year <Num name="leave_cap" label="Most annual leave days carried forward" value={s.leave.carryForwardCapDays === null ? '' : String(s.leave.carryForwardCapDays)} suffix="days (empty: no cap)" /> <Confirm /></div>
-          <div className="flex flex-wrap items-center gap-3"><Check name="leave_prorata" label="A starter's first year of annual leave is in proportion to the days left" on={s.leave.proRataFirstYear} /> <Confirm /></div>
+          <div>Leave year starts on <Num name="leave_year_start" label="Leave year start" value={s.leave.yearStart} /> (MM-DD){' '}
+            {/* TODO(client): confirm the leave year starts on 1 December, with the tax year. */}
+            <Confirm>TODO(client): confirm the leave year start</Confirm></div>
+          <div>Most annual leave days carried into a new year <Num name="leave_cap" label="Most annual leave days carried forward" value={s.leave.carryForwardCapDays === null ? '' : String(s.leave.carryForwardCapDays)} suffix="days (empty: no cap)" />{' '}
+            {/* TODO(client): is there a cap on carried-forward annual leave? */}
+            <Confirm>TODO(client): is there a cap?</Confirm></div>
+          <div className="flex flex-wrap items-center gap-3"><Check name="leave_prorata" label="A starter's first year of annual leave is in proportion to the days left" on={s.leave.proRataFirstYear} />{' '}
+            {/* TODO(client): does a starter get a pro-rated first leave year? */}
+            <Confirm>TODO(client): pro-rata for starters?</Confirm></div>
         </div>
       </Card>
     </div>

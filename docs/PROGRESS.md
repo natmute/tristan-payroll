@@ -17,7 +17,7 @@ The rules, conventions and open questions live in `CLAUDE.md`. This file records
 4. `npm run dev`, then open http://localhost:3000.
 5. `npm test` runs the engine tests and the web app's unit tests. `npm run typecheck --workspace @tristan/web` type-checks the app.
 
-**Change request of 24 Nov 2026, status.** Database (migrations, seed), engine, and employee and run screens are done.
+**Change request of 24 Nov 2026, status.** Database (migrations, seed), engine, employee and run screens, and leave are done.
 - Employees: no employee numbers; category, department ("12 - Telecommunications"), grade, leave tier; salary and the
   other three earnings as standing amounts; working hours with Lock / Unlock; recurring deductions with dates (the code
   fills in read-only; only an administrator changes an amount; stopping keeps the row). No credit purchases.
@@ -25,8 +25,14 @@ The rules, conventions and open questions live in `CLAUDE.md`. This file records
   sets it); step 2 (`/payroll/<run>/entry`) edits the four earnings for this run and the hours of unlocked staff (locked
   hours are read-only). Recalculate keeps what was changed for the run. Finalising writes carried-forward deduction
   shortfalls back to the employee (done by the app after `finalise_pay_run`; move it into that function for atomicity).
+- Leave (`/leave`, and the Leave section on each employee page): entitlement from the leave tier, carried-forward days,
+  days taken, balance, sick leave (resets yearly) and Leave in Lieu, all from the engine's `leaveBalance`. An
+  administrator records leave (days, date, reason from `leave_reasons`), removes an entry made by mistake, and edits
+  Leave in Lieu; every change is audited. Payroll officers see it read-only. No requests or approvals. The open
+  questions show as TODO(client) tags beside the leave-year start and the cap, on the Leave page and in Settings.
+  Not built: editing an employee's opening carried-forward balance (needs the client's go-live figures; seeded for now).
 - Only adjusted to keep working, redone in later steps: payslip and PDF (voucher and £0.00 lines hidden done; leave block
-  and the three buttons to come), leave page (read-only until leave entry), dashboards (department totals to come),
+  and the three buttons to come), dashboards (department totals to come),
   departments and grades (Lists & Codes to come). There is no CSV import (none existed; not built).
 - Known: the full browser test sometimes logs a React hydration warning (#418) on a random page in the production
   build. Not reproducible on plain reloads (36 tries, dev and production); functionality is unaffected. Investigate.
