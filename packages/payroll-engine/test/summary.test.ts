@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildRun, defaultSettings, summariseRun, type RunEmployee, type Totals } from '../src';
+import { addTotals as addUp, buildRun, formatPounds, defaultSettings, reconcileSummary, summariseRun, type RunEmployee, type RunSummary } from '../src';
 import { SHEET, earnings, p, toInput } from './sample';
 
 // A mixed run: the 7 sample-sheet employees (department 12), plus Government staff in two other departments,
@@ -30,21 +30,6 @@ const lines = [
   ], { start: '2026-10-21', end: '2026-11-20' }, defaultSettings),
 ];
 const summary = summariseRun(lines);
-
-/** Adds up a list of totals field by field, itemised lines included. */
-function addUp(list: Totals[]): Totals {
-  const out: Totals = { headcount: 0, earnings: {}, deductions: {}, totalEarnings: 0, totalDeductions: 0, netPay: 0, employerPension: 0 };
-  for (const t of list) {
-    out.headcount += t.headcount;
-    for (const [k, v] of Object.entries(t.earnings)) out.earnings[k] = (out.earnings[k] ?? 0) + v;
-    for (const [k, v] of Object.entries(t.deductions)) out.deductions[k] = (out.deductions[k] ?? 0) + v;
-    out.totalEarnings += t.totalEarnings;
-    out.totalDeductions += t.totalDeductions;
-    out.netPay += t.netPay;
-    out.employerPension += t.employerPension;
-  }
-  return out;
-}
 
 describe('summariseRun', () => {
   it('department subtotals add up to the grand total, every column to the penny', () => {
@@ -96,5 +81,54 @@ describe('summariseRun', () => {
       grand: { headcount: 0, earnings: {}, deductions: {}, totalEarnings: 0, totalDeductions: 0, netPay: 0, employerPension: 0 },
       byDepartment: [], byCategory: [],
     });
+  });
+});
+
+describe('reconcileSummary', () => {
+  const payslips = lines.map((l) => l.result);
+  const copy = (): RunSummary => structuredClone(summary);
+
+  it('passes on a real run, to the penny', () => {
+    const r = reconcileSummary(summary, payslips);
+    expect(r.problems).toEqual([]);
+    expect(r.ok).toBe(true);
+    expect(r.checks).toBeGreaterThan(8);
+  });
+
+  it('passes on an empty run', () => {
+    expect(reconcileSummary(summariseRun([]), []).ok).toBe(true);
+  });
+
+  it('notices a department subtotal one penny out', () => {
+    const s = copy();
+    s.byDepartment[0].totals.netPay += 1;
+    const r = reconcileSummary(s, payslips);
+    expect(r.ok).toBe(false);
+    expect(r.problems.join(' ')).toMatch(/Department subtotals against the grand total: net pay/);
+  });
+
+  it('notices an itemised deduction one penny out in a category department', () => {
+    const s = copy();
+    s.byCategory[1].byDepartment[0].totals.deductions.cdf += 1;
+    const r = reconcileSummary(s, payslips);
+    expect(r.ok).toBe(false);
+    expect(r.problems.join(' ')).toMatch(/expatriate departments against the expatriate subtotal: deduction "cdf"/);
+  });
+
+  it('notices when the payslips do not add up to the grand total, or one is missing', () => {
+    const tampered = payslips.map((p, i) => (i === 3 ? { ...p, netPay: p.netPay - 1 } : p));
+    expect(reconcileSummary(summary, tampered).problems).toEqual([
+      `Grand total net pay against the sum of payslip net pay: £${formatPounds(summary.grand.netPay)} against £${formatPounds(summary.grand.netPay - 1)}.`,
+    ]);
+    expect(reconcileSummary(summary, payslips.slice(1)).problems.some((p) => p.startsWith('Grand total headcount'))).toBe(true);
+  });
+
+  it('checks a finalised run\'s stored totals against its category', () => {
+    const gov = summary.byCategory[0].totals;
+    const stored = { category: 'government' as const, totalEarnings: gov.totalEarnings, totalDeductions: gov.totalDeductions, netPay: gov.netPay, employerPension: gov.employerPension };
+    expect(reconcileSummary(summary, payslips, [stored]).ok).toBe(true);
+    const r = reconcileSummary(summary, payslips, [{ ...stored, employerPension: stored.employerPension + 1 }]);
+    expect(r.problems).toHaveLength(1);
+    expect(r.problems[0]).toMatch(/^Stored government run employer pension against the summary/);
   });
 });
