@@ -26,6 +26,8 @@ export type LineRow = {
   id: string; pay_run_id: string; employee_id: string; department_id: string | null;
   inputs: StoredInputs; result: PayslipResult;
   total_pay: number; total_deductions: number; net_pay: number; employer_pension: number;
+  /** The payslip as shown and printed, stored when the run was finalised (PayslipData from lib/payslip). Null on drafts. */
+  snapshot: unknown | null;
 };
 
 export const STATUS_LABELS: Record<RunStatus, string> = {

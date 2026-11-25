@@ -9,8 +9,11 @@ const nextConfig = {
   serverExternalPackages: ['@react-pdf/renderer'],
   // pdfkit (inside react-pdf) loads its built-in font files (Helvetica.cjs and friends) with a dynamic require, which
   // Next's file tracing cannot see. Without this, Vercel's PDF route fails with "Cannot find module .../Helvetica.cjs".
+  // The payslip pages render PDFs too (Save in system and Send email are server actions on them).
   outputFileTracingIncludes: {
     '/api/payslips/[lineId]/pdf': ['../../node_modules/pdfkit/js/**/*'],
+    '/payroll/[id]': ['../../node_modules/pdfkit/js/**/*'],
+    '/payroll/[id]/[lineId]': ['../../node_modules/pdfkit/js/**/*'],
   },
 };
 export default nextConfig;

@@ -7,7 +7,9 @@ import {
   STATUS_LABELS, STATUS_TONES, loadPreviousRun, loadRun, pct, runSettings, toLine, voucherCheck, type RunStatus,
 } from '@/lib/payroll';
 import { loadReference, typeKey } from '@/lib/reference';
+import { db } from '@/lib/supabase';
 import { StaffOnly } from '@/components/StaffOnly';
+import { PayslipButtons, type SavedFile } from '@/components/PayslipButtons';
 import { ActionForm } from '@/components/ActionForm';
 import { CheckField, SelectField, TextField } from '@/components/FormFields';
 import { Card, Chip, ErrorBox, PageTitle, Td, Th } from '@/components/ui';
@@ -44,10 +46,25 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
 
   let loaded, previous, settings, ref;
+  // For the payslip buttons in the list: each employee's email on file, and each payslip's latest saved copy.
+  const emails = new Map<string, string | null>();
+  const lastSaved = new Map<string, SavedFile>();
   try {
     loaded = await loadRun(id);
     if (!loaded) notFound();
-    [previous, settings, ref] = await Promise.all([loadPreviousRun(loaded.run), runSettings(loaded.run), loadReference()]);
+    const lineIds = loaded.lines.map((l) => l.id);
+    const empIds = loaded.lines.map((l) => l.employee_id);
+    const [p, s, r, emp, files] = await Promise.all([
+      loadPreviousRun(loaded.run), runSettings(loaded.run), loadReference(),
+      empIds.length ? db().from('employees').select('id, personal_email').in('id', empIds) : Promise.resolve({ data: [], error: null }),
+      lineIds.length
+        ? db().from('payslip_files').select('id, payslip_id, created_at, created_by').in('payslip_id', lineIds).order('created_at', { ascending: false })
+        : Promise.resolve({ data: [], error: null }),
+    ]);
+    if (emp.error ?? files.error) throw new Error((emp.error ?? files.error)!.message);
+    [previous, settings, ref] = [p, s, r];
+    for (const e of emp.data ?? []) emails.set(e.id, e.personal_email);
+    for (const f of files.data ?? []) if (!lastSaved.has(f.payslip_id)) lastSaved.set(f.payslip_id, f);
   } catch (e) {
     return <ErrorBox message={(e as Error).message} />;
   }
@@ -203,7 +220,7 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
         <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white shadow-sm">
           <table className="min-w-full text-sm">
             <thead>
-              <tr><Th>Name</Th><Th>Department</Th><Th right>Total pay</Th>{autoCols.map((c) => <Th key={c.key} right>{c.label}</Th>)}<Th right>Recurring</Th><Th right>Carried forward</Th><Th right>Net</Th></tr>
+              <tr><Th>Name</Th><Th>Department</Th><Th right>Total pay</Th>{autoCols.map((c) => <Th key={c.key} right>{c.label}</Th>)}<Th right>Recurring</Th><Th right>Carried forward</Th><Th right>Net</Th><Th>Payslip</Th></tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {lines.map((l) => (
@@ -218,6 +235,10 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
                   <Td right>{gbp(other(l))}</Td>
                   <Td right>{cell(carried(l))}</Td>
                   <Td right className="font-semibold">{gbp(l.net_pay)}</Td>
+                  <Td>
+                    <PayslipButtons lineId={l.id} name={who(l.employee_id)} draft={!locked} email={emails.get(l.employee_id) ?? null}
+                      lastSaved={lastSaved.get(l.id) ?? null} compact />
+                  </Td>
                 </tr>
               ))}
             </tbody>
@@ -230,6 +251,7 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
                 <Td right>{gbp(lines.reduce((s, l) => s + other(l), 0))}</Td>
                 <Td right>{gbp(lines.reduce((s, l) => s + carried(l), 0))}</Td>
                 <Td right>{gbp(totals.net)}</Td>
+                <Td />
               </tr>
             </tfoot>
           </table>

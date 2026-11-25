@@ -31,11 +31,20 @@ The rules, conventions and open questions live in `CLAUDE.md`. This file records
   Leave in Lieu; every change is audited. Payroll officers see it read-only. No requests or approvals. The open
   questions show as TODO(client) tags beside the leave-year start and the cap, on the Leave page and in Settings.
   Not built: editing an employee's opening carried-forward balance (needs the client's go-live figures; seeded for now).
-- Only adjusted to keep working, redone in later steps: payslip and PDF (voucher and £0.00 lines hidden done; leave block
-  and the three buttons to come), dashboards (department totals to come),
+- Payslip (screen and PDF, one data shape in `lib/payslip.ts`): Salary Voucher number, name, category, department
+  "N - Name", period and pay date; only non-zero earnings and deductions (`lib/payslipLines.ts`, unit-tested); totals
+  always; a leave block (annual balance and Leave in Lieu, as at the pay date); employer contribution only when not
+  zero. Finalising stores each payslip as a snapshot (`payslips.snapshot`, written just before the lock); finalised
+  payslips, their PDFs, saves and emails all come from it. Drafts are built live and marked DRAFT.
+- Payslip buttons, on the payslip and in the run's payslip list: Save in system (PDF to the private Storage bucket
+  `payslips` plus a `payslip_files` row with size and SHA-256; saved copies are listed and can be opened), Download PDF,
+  and Send email (DEMO: nothing is sent; goes to the personal email on file, or an address typed for that send only,
+  which is not saved). Save and Send work on finalised payslips only. Every button writes an audit entry.
+- Only adjusted to keep working, redone in later steps: dashboards (department totals to come),
   departments and grades (Lists & Codes to come). There is no CSV import (none existed; not built).
-- Known: the full browser test sometimes logs a React hydration warning (#418) on a random page in the production
-  build. Not reproducible on plain reloads (36 tries, dev and production); functionality is unaffected. Investigate.
+- Known: the browser tests sometimes log a React hydration warning (#418) on payroll run pages, only on the production
+  build and only during a sequence of actions (create, submit, approve, finalise). Never on plain reloads (52 tries) and
+  never on the dev server, even for the identical flow. Functionality is unaffected. Investigate.
 - The October demo runs (`db:history`) are not back yet.
 
 Supabase project region is eu-west-1 (Ireland). Hosting must be UK/EU. See the data-residency question below.

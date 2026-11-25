@@ -53,8 +53,8 @@ export function PayslipPdf({ data }: { data: PayslipData }) {
         {data.draft && <Text style={s.draft}>DRAFT: this payroll run is not finalised. Figures may change.</Text>}
 
         <View style={s.box}>
-          <View style={s.field}><Text style={s.label}>Employee</Text><Text>{e.name}</Text></View>
           <View style={s.field}><Text style={s.label}>Salary Voucher</Text><Text>{data.salaryVoucher ?? '-'}</Text></View>
+          <View style={s.field}><Text style={s.label}>Employee</Text><Text>{e.name}</Text></View>
           <View style={s.field}><Text style={s.label}>Category</Text><Text>{data.categoryLabel}</Text></View>
           <View style={s.field}><Text style={s.label}>Department</Text><Text>{e.department}</Text></View>
           <View style={s.field}><Text style={s.label}>Grade</Text><Text>{e.grade}</Text></View>
@@ -66,11 +66,12 @@ export function PayslipPdf({ data }: { data: PayslipData }) {
         )}
 
         <Text style={s.heading}>Earnings</Text>
-        {data.earnings.map((l) => <Line key={l.key} label={l.detail ? `${l.label} (${l.detail})` : l.label} amount={l.amount} />)}
-        <View style={s.total}><Text>Total</Text><Text>{gbp(data.total)}</Text></View>
+        {data.earnings.map((l) => <Line key={l.key} label={l.label} amount={l.amount} />)}
+        <View style={s.total}><Text>Total earnings</Text><Text>{gbp(data.total)}</Text></View>
 
         <Text style={s.heading}>Deductions</Text>
         {data.deductions.map((l, i) => <Line key={`${l.key}-${i}`} label={l.label} amount={l.amount} minus />)}
+        <View style={s.total}><Text>Total deductions</Text><Text>{data.totalDeductions > 0 ? '-' : ''}{gbp(data.totalDeductions)}</Text></View>
 
         <View style={s.net}><Text>Net pay</Text><Text>{gbp(data.net)}</Text></View>
 
@@ -80,7 +81,14 @@ export function PayslipPdf({ data }: { data: PayslipData }) {
         <Line label="Pension (employee)" amount={data.ytd.totals.pension} />
         <Line label="Net pay" amount={data.ytd.totals.net} />
 
-        {data.employerPension > 0 && (
+        <Text style={s.heading}>Leave{data.leave ? `, as at ${ukDate(data.leave.asOf)}` : ''}</Text>
+        <View style={s.row}>
+          <Text>Annual leave balance{data.leave && data.leave.broughtForward !== 0 ? ` (includes ${data.leave.broughtForward} carried forward)` : ''}</Text>
+          <Text>{data.leave ? `${data.leave.annualBalance} days` : '-'}</Text>
+        </View>
+        <View style={s.row}><Text>Leave in Lieu</Text><Text>{data.leave ? `${data.leave.leaveInLieu} days` : '-'}</Text></View>
+
+        {data.employerPension !== null && (
           <Text style={s.note}>Employer contribution, pension (paid by the employer, not deducted from you): {gbp(data.employerPension)}</Text>
         )}
         {data.carriedForward.map((c) => (

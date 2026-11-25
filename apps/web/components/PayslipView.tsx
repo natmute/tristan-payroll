@@ -38,8 +38,8 @@ export function PayslipView({ p }: { p: PayslipData }) {
       )}
 
       <dl className="mt-4 grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
-        <Field label="Employee">{e.name}</Field>
         <Field label="Salary Voucher">{p.salaryVoucher ?? '-'}</Field>
+        <Field label="Employee">{e.name}</Field>
         <Field label="Category">{p.categoryLabel}</Field>
         <Field label="Department">{e.department}</Field>
         <Field label="Grade">{e.grade}</Field>
@@ -53,15 +53,16 @@ export function PayslipView({ p }: { p: PayslipData }) {
       <table className="mt-4 w-full text-sm">
         <tbody className="divide-y divide-slate-100">
           <tr><td colSpan={2} className="pt-2 text-xs font-semibold uppercase tracking-wide text-primary-900">Earnings</td></tr>
-          {p.earnings.map((l) => <tr key={l.key}><Td>{l.label}{l.detail && <span className="block text-xs text-slate-500">{l.detail}</span>}</Td><Td right>{gbp(l.amount)}</Td></tr>)}
-          <tr className="bg-slate-100 font-semibold"><Td>Total</Td><Td right>{gbp(p.total)}</Td></tr>
+          {p.earnings.map((l) => <tr key={l.key}><Td>{l.label}</Td><Td right>{gbp(l.amount)}</Td></tr>)}
+          <tr className="bg-slate-100 font-semibold"><Td>Total earnings</Td><Td right>{gbp(p.total)}</Td></tr>
           <tr><td colSpan={2} className="pt-3 text-xs font-semibold uppercase tracking-wide text-primary-900">Deductions</td></tr>
           {p.deductions.map((l, i) => (
             <tr key={`${l.key}-${i}`}>
-              <Td>{l.label}{l.detail && <span className="block text-xs text-slate-500">{l.detail}</span>}</Td>
+              <Td>{l.label}</Td>
               <Td right>{l.amount > 0 ? '-' : ''}{gbp(l.amount)}</Td>
             </tr>
           ))}
+          <tr className="bg-slate-100 font-semibold"><Td>Total deductions</Td><Td right>{p.totalDeductions > 0 ? '-' : ''}{gbp(p.totalDeductions)}</Td></tr>
           <tr className="bg-primary-900 text-base font-semibold text-white"><Td>Net pay</Td><Td right>{gbp(p.net)}</Td></tr>
         </tbody>
       </table>
@@ -78,7 +79,17 @@ export function PayslipView({ p }: { p: PayslipData }) {
         </tbody>
       </table>
 
-      {p.employerPension > 0 && (
+      <table className="mt-4 w-full text-sm" aria-label="Leave">
+        <caption className="pb-1 text-left text-xs font-semibold uppercase tracking-wide text-primary-900">
+          Leave{p.leave ? `, as at ${ukDate(p.leave.asOf)}` : ''}
+        </caption>
+        <tbody className="divide-y divide-slate-100">
+          <tr><Td>Annual leave balance{p.leave && p.leave.broughtForward !== 0 ? ` (includes ${p.leave.broughtForward} carried forward)` : ''}</Td><Td right>{p.leave ? `${p.leave.annualBalance} days` : '-'}</Td></tr>
+          <tr><Td>Leave in Lieu</Td><Td right>{p.leave ? `${p.leave.leaveInLieu} days` : '-'}</Td></tr>
+        </tbody>
+      </table>
+
+      {p.employerPension !== null && (
         <p className="mt-3 text-xs text-slate-600">Employer contribution, pension (paid by the employer, not deducted from the employee): {gbp(p.employerPension)}</p>
       )}
       {p.carriedForward.map((c) => (

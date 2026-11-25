@@ -8,7 +8,7 @@ import { db } from '@/lib/supabase';
 import { actor, logAction } from '@/lib/audit';
 import { currentRole, requireRole } from '@/lib/role';
 import { FormError, checked, isoDate, optText, pence, required, run, text, type ActionResult } from '@/lib/form';
-import { buildPayslip } from '@/lib/payslip';
+import { buildSnapshots } from '@/lib/payslip';
 import {
   lineToRow, loadPreviousRun, loadRun, loadRunEmployees, loadSettings, runSettings, toLine, voucherCheck,
   type HoursSetting, type LineRow, type RunStatus,
@@ -246,11 +246,20 @@ export async function finaliseRun(id: string, fd: FormData): Promise<ActionResul
     if (!checked(fd, 'confirm')) throw new FormError('Tick the box to confirm you have reviewed this run.');
     await assertNoBlockingErrors(id);
     const loaded = await loadRun(id);
+    if (!loaded) throw new FormError('This run no longer exists.');
+    if (loaded.run.status !== 'approved') throw new FormError('Only an approved run can be finalised.');
+    // Store each payslip exactly as it will be shown and printed. Done before the lock, which then keeps it unchanged.
+    // If this fails, nothing is finalised. A snapshot left on a run that is not finalised is never used.
+    const snapshots = await buildSnapshots(loaded.lines);
+    for (const s of snapshots) {
+      const { error } = await db().from('payslips').update({ snapshot: s.snapshot }).eq('id', s.id);
+      if (error) throw new FormError(`Could not store the payslips: ${error.message}. Nothing was finalised; try again.`);
+    }
     const who = await actor();
     // One database transaction: stores totals, locks the run, writes the audit entry.
     const { error } = await db().rpc('finalise_pay_run', { p_run: id, p_actor_role: who.role, p_actor_name: who.name });
     if (error) throw new FormError(error.message);
-    await writeCarriedForward(loaded!.lines);
+    await writeCarriedForward(loaded.lines);
     refresh(id);
   });
 }
@@ -266,18 +275,6 @@ export async function deleteDraft(id: string): Promise<ActionResult> {
   if (result) return result;
   refresh();
   return { redirect: '/payroll' };
-}
-
-// Stub: the prototype sends no email. It checks the same conditions a real send would, and writes the audit entry.
-export async function resendPayslip(lineId: string): Promise<ActionResult> {
-  return run(async () => {
-    await requireRole([...STAFF]);
-    const data = await buildPayslip(lineId);
-    if (!data) throw new FormError('This payslip no longer exists.');
-    if (data.draft) throw new FormError('Payslips are emailed once the run is finalised.');
-    if (!data.employee.email) throw new FormError('This employee has no email address. Download the PDF and hand it out.');
-    await logAction('payslip.resend', 'payslip', lineId, { employee: data.employee.name, salary_voucher: data.salaryVoucher, pay_date: data.payDate, delivery: 'stub: nothing was sent' });
-  });
 }
 
 const OVERTIME_KINDS: OvertimeKind[] = ['weekday', 'saturday', 'sunday', 'public_holiday'];

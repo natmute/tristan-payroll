@@ -1,12 +1,12 @@
-import { renderToBuffer } from '@react-pdf/renderer';
 import { logAction } from '@/lib/audit';
 import { currentEmployeeId, currentRole } from '@/lib/role';
 import { buildPayslip, payslipFileName } from '@/lib/payslip';
-import { PayslipPdf } from '@/components/PayslipPdf';
+import { renderPayslipPdf } from '@/lib/payslipPdf';
 
 export const dynamic = 'force-dynamic';
 
-// GET /api/payslips/<line id>/pdf. Staff can download any payslip. An employee can download only their own, and only once finalised.
+// GET /api/payslips/<line id>/pdf: the Download PDF button. A finalised payslip comes from its stored snapshot.
+// Staff can download any payslip. An employee can download only their own, and only once finalised.
 export async function GET(_req: Request, { params }: { params: Promise<{ lineId: string }> }) {
   const { lineId } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(lineId)) return new Response('Not found', { status: 404 });
@@ -19,13 +19,14 @@ export async function GET(_req: Request, { params }: { params: Promise<{ lineId:
       const me = await currentEmployeeId();
       if (!me || data.employeeId !== me || data.draft) return new Response('Not available', { status: 403 });
     }
-    const pdf = await renderToBuffer(<PayslipPdf data={data} />);
-    await logAction('payslip.download', 'payslip', lineId, { employee: data.employee.name, salary_voucher: data.salaryVoucher, pay_date: data.payDate, draft: data.draft });
-    const filename = payslipFileName(data);
+    const pdf = await renderPayslipPdf(data);
+    await logAction('payslip.download', 'payslip', lineId, {
+      employee: data.employee.name, salary_voucher: data.salaryVoucher, pay_date: data.payDate, draft: data.draft, from_snapshot: data.fromSnapshot,
+    });
     return new Response(new Uint8Array(pdf), {
       headers: {
         'Content-Type': 'application/pdf',
-        'Content-Disposition': `attachment; filename="${filename}"`,
+        'Content-Disposition': `attachment; filename="${payslipFileName(data)}"`,
         'Cache-Control': 'no-store',
       },
     });
