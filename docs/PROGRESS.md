@@ -9,13 +9,19 @@ The rules, conventions and open questions live in `CLAUDE.md`. This file records
 2. Copy `apps/web/.env.example` to `apps/web/.env.local` and fill in the Supabase values (Project Settings > API).
    Never commit `.env.local`. `DATABASE_URL` is only used by one-off setup scripts, not by the app.
    The password in `DATABASE_URL` must **not** be wrapped in the template's square brackets.
-3. In the Supabase SQL Editor, run `supabase/schema.sql`, then `supabase/seed.sql`. Both are safe to re-run.
+3. `npm run db:reset` builds the database: it drops every table, applies `supabase/migrations/*.sql` in filename order,
+   then `supabase/seed.sql`. It deletes all data in the project named in `.env.local`, so use it on the demo database only.
+   `npm run db:migrate` applies only migrations that have not run yet (tracked in `schema_migrations`).
+   `npm run db:check` checks the seeded data (reference lists, the 7 sample-sheet employees, constraints, re-running the seed).
+   Without the scripts: run each migration file in order in the Supabase SQL Editor, then `seed.sql`.
 4. `npm run dev`, then open http://localhost:3000.
-5. `npm test` runs the engine tests (75 at the time of writing).
-6. `npm run db:history` adds the two finalised October demo runs (safe to re-run, adds only).
-   `npm run db:reset` wipes the database and re-seeds everything, including that history. It deletes all data in the
-   project named in `.env.local`, so use it on the demo database only. **It has not been run yet**: the automated
-   permission check blocked it as destructive. Run it once yourself before relying on it.
+5. `npm test` runs the engine tests.
+
+**25 Nov 2026: the database follows the change request, the app does not yet.** The schema and seed match
+`docs/CHANGE_REQUEST_2026-11-24.md` (three categories, real departments and codes, earning types, grades A1 to E11,
+leave tiers and leave taken, Salary Voucher on runs; employee numbers and credit purchases removed). The engine and
+screens are updated in the next steps, so most app pages fail against the new database until then. The October demo
+runs (`db:history`) were removed with the old schema and come back after the engine step.
 
 Supabase project region is eu-west-1 (Ireland). Hosting must be UK/EU. See the data-residency question below.
 

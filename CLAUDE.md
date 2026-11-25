@@ -126,6 +126,9 @@ From the change request of 24 Nov 2026 (its section 13):
 13. Email provider and sender address. Email stays stubbed until chosen.
 14. Department totals per pay run (current) or per calendar month? Do Expatriate and Contractor belong inside the Government grand total? Are budget figures per department wanted (out of scope for now)?
 15. Is there a salary scale per pay grade? Grades are labels only for now.
+Added while building the database (25 Nov 2026):
+Are half days of leave allowed? The leave_taken table accepts halves (e.g. 2.5) for now.
+Carried-forward leave needs an opening balance per employee at go-live (leave_balances.carried_forward_days for the leave year starting 1 Dec). Who supplies those figures, given that migrating historical records is out of scope?
 Earlier questions still open:
 Fixture employee on 333.96 pays pension only, with no tax, community or medical. What is the rule? For now this is the employee flag exemptFromTaxCommunityMedical. Does the £2 disaster fund apply to them? Setting disasterFundAppliesToExempt, default off. (The sample sheet shows £0 disaster fund for them, and the ledger total of £12 is 6 × £2.)
 Overtime hourly rate (only used when overtimeMode = 'hours'): what basis (hours per week/period)? Setting standardHoursPerPeriod.

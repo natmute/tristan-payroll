@@ -1,5 +1,5 @@
--- Tristan da Cunha payroll: prototype schema.
--- Run once in the Supabase SQL Editor. Safe to re-run (uses IF NOT EXISTS).
+-- Tristan da Cunha payroll: prototype baseline (was supabase/schema.sql, the schema shown at the 20 Nov 2026 demo).
+-- Applied in order with the other files in this folder by `npm run db:migrate` or `npm run db:reset`.
 -- Conventions: money = integer pence (bigint). Rates live in payroll_settings (basis points).
 -- Prototype: no auth and no RLS. Only ever use the service role key in server-side code.
 
