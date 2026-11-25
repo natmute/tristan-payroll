@@ -1,0 +1,100 @@
+import { describe, it, expect } from 'vitest';
+import { buildRun, defaultSettings, summariseRun, type RunEmployee, type Totals } from '../src';
+import { SHEET, earnings, p, toInput } from './sample';
+
+// A mixed run: the 7 sample-sheet employees (department 12), plus Government staff in two other departments,
+// one of them exempt from employer pension, and Expatriate and Contractor staff spread over departments.
+const period = { start: '2026-10-20', end: '2026-11-16' };
+const gov = (id: string, departmentId: string, salary: string, extra: Partial<RunEmployee> = {}): RunEmployee => ({
+  id, category: 'government', departmentId, employerPensionExempt: false, earnings: earnings(p(salary), 0, p('15.00')),
+  exemptFromTaxCommunityMedical: false, startDate: '2015-01-05', endDate: null,
+  recurringDeductions: [{ id: `${id}-isl`, key: 'island_store', label: 'Island Store', amount: p('12.00'), startDate: null, endDate: null, carriedForward: 0 }],
+  ...extra,
+});
+const sheet: RunEmployee[] = SHEET.map((row, i) => {
+  const input = toInput(row);
+  return {
+    id: `t${i + 1}`, category: 'government', departmentId: 'dept-12', employerPensionExempt: false,
+    earnings: input.earnings, exemptFromTaxCommunityMedical: input.exemptFromTaxCommunityMedical,
+    startDate: '2010-01-04', endDate: null,
+    recurringDeductions: input.recurringDeductions.map((d, j) => ({ id: `t${i + 1}-${j}`, key: d.key, label: d.label, amount: d.amount, startDate: null, endDate: null, carriedForward: 0 })),
+  };
+});
+const lines = [
+  ...buildRun([...sheet, gov('g1', 'dept-3', '360.00'), gov('g2', 'dept-3', '410.50'), gov('g3', 'dept-13', '520.00', { employerPensionExempt: true })], period, defaultSettings),
+  ...buildRun([
+    gov('x1', 'dept-8', '3500.00', { category: 'expatriate' }),
+    gov('x2', 'dept-9', '2800.00', { category: 'expatriate', startDate: '2026-11-01' }),
+    gov('c1', 'dept-4', '3100.00', { category: 'contractor' }),
+    gov('c2', 'dept-3', '2650.00', { category: 'contractor' }),
+  ], { start: '2026-10-21', end: '2026-11-20' }, defaultSettings),
+];
+const summary = summariseRun(lines);
+
+/** Adds up a list of totals field by field, itemised lines included. */
+function addUp(list: Totals[]): Totals {
+  const out: Totals = { headcount: 0, earnings: {}, deductions: {}, totalEarnings: 0, totalDeductions: 0, netPay: 0, employerPension: 0 };
+  for (const t of list) {
+    out.headcount += t.headcount;
+    for (const [k, v] of Object.entries(t.earnings)) out.earnings[k] = (out.earnings[k] ?? 0) + v;
+    for (const [k, v] of Object.entries(t.deductions)) out.deductions[k] = (out.deductions[k] ?? 0) + v;
+    out.totalEarnings += t.totalEarnings;
+    out.totalDeductions += t.totalDeductions;
+    out.netPay += t.netPay;
+    out.employerPension += t.employerPension;
+  }
+  return out;
+}
+
+describe('summariseRun', () => {
+  it('department subtotals add up to the grand total, every column to the penny', () => {
+    expect(addUp(summary.byDepartment.map((d) => d.totals))).toEqual(summary.grand);
+  });
+
+  it('category subtotals add up to the grand total, and each category\'s departments add up to it', () => {
+    expect(addUp(summary.byCategory.map((c) => c.totals))).toEqual(summary.grand);
+    for (const c of summary.byCategory) expect(addUp(c.byDepartment.map((d) => d.totals))).toEqual(c.totals);
+  });
+
+  it('the grand total equals the sum of all payslips', () => {
+    const sum = (f: (r: (typeof lines)[number]['result']) => number) => lines.reduce((s, l) => s + f(l.result), 0);
+    expect(summary.grand.headcount).toBe(lines.length);
+    expect(summary.grand.totalEarnings).toBe(sum((r) => r.totalPay));
+    expect(summary.grand.totalDeductions).toBe(sum((r) => r.totalDeductions));
+    expect(summary.grand.netPay).toBe(sum((r) => r.netPay));
+    expect(summary.grand.employerPension).toBe(sum((r) => r.employerPension));
+    expect(summary.grand.totalEarnings - summary.grand.totalDeductions).toBe(summary.grand.netPay);
+    // Itemised lines add up to the totals.
+    const items = (o: Record<string, number>) => Object.values(o).reduce((s, v) => s + v, 0);
+    expect(items(summary.grand.earnings)).toBe(summary.grand.totalEarnings);
+    expect(items(summary.grand.deductions)).toBe(summary.grand.totalDeductions);
+  });
+
+  it('Telecommunications on its own reproduces the sample sheet', () => {
+    const t = summary.byDepartment.find((d) => d.departmentId === 'dept-12')!.totals;
+    expect(t.headcount).toBe(7);
+    expect(t.totalEarnings).toBe(p('3452.84'));
+    expect(t.netPay).toBe(p('1630.52'));
+    expect(t.employerPension).toBe(p('258.96'));
+  });
+
+  it('a department may hold staff from several categories; categories come in a fixed order', () => {
+    expect(summary.byCategory.map((c) => c.category)).toEqual(['government', 'expatriate', 'contractor']);
+    expect(summary.byDepartment.find((d) => d.departmentId === 'dept-3')!.totals.headcount).toBe(3); // 2 Government + 1 Contractor
+    const govDepts = summary.byCategory[0].byDepartment.map((d) => d.departmentId);
+    expect(govDepts).toEqual(['dept-12', 'dept-3', 'dept-13']);
+  });
+
+  it('an exempt department shows no employer pension, but its staff still pay employee pension', () => {
+    const t = summary.byDepartment.find((d) => d.departmentId === 'dept-13')!.totals;
+    expect(t.employerPension).toBe(0);
+    expect(t.deductions.pension).toBeGreaterThan(0);
+  });
+
+  it('an empty run gives zero totals and no sections', () => {
+    expect(summariseRun([])).toEqual({
+      grand: { headcount: 0, earnings: {}, deductions: {}, totalEarnings: 0, totalDeductions: 0, netPay: 0, employerPension: 0 },
+      byDepartment: [], byCategory: [],
+    });
+  });
+});

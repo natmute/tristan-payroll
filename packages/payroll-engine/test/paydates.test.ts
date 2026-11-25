@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { nextPayDate, payDatesAround, type PayCycle } from '../src';
 
-const gov: PayCycle = { cycle: 'four_weekly', anchorPayDate: '2026-11-16', payDayOfMonth: null };
-const monthly = (day: number): PayCycle => ({ cycle: 'monthly', anchorPayDate: null, payDayOfMonth: day });
+const gov: PayCycle = { cycle: 'four_weekly', anchorPayDate: '2026-11-16', cycleLengthDays: 28, payDayOfMonth: null };
+const monthly = (day: number): PayCycle => ({ cycle: 'monthly', anchorPayDate: null, cycleLengthDays: null, payDayOfMonth: day });
 
 describe('four-weekly pay dates (anchor 16 Nov 2026)', () => {
   it('on the pay date itself, returns that date', () => {
@@ -19,6 +19,12 @@ describe('four-weekly pay dates (anchor 16 Nov 2026)', () => {
   });
   it('before the anchor, returns the anchor', () => {
     expect(nextPayDate(gov, '2026-11-01')).toBe('2026-11-16');
+  });
+  it('the cycle length is a setting: 14 days gives a date a fortnight on', () => {
+    expect(nextPayDate({ ...gov, cycleLengthDays: 14 }, '2026-11-18')).toBe('2026-11-30');
+  });
+  it('without a cycle length, returns null', () => {
+    expect(nextPayDate({ ...gov, cycleLengthDays: null }, '2026-11-18')).toBeNull();
   });
   it('without an anchor, returns null', () => {
     expect(nextPayDate({ ...gov, anchorPayDate: null }, '2026-11-18')).toBeNull();
@@ -57,6 +63,6 @@ describe('monthly pay dates', () => {
     expect(nextPayDate(monthly(31), '2027-02-10')).toBe('2027-02-28');
   });
   it('without a pay day, returns null', () => {
-    expect(nextPayDate({ cycle: 'monthly', anchorPayDate: null, payDayOfMonth: null }, '2026-11-18')).toBeNull();
+    expect(nextPayDate({ cycle: 'monthly', anchorPayDate: null, cycleLengthDays: null, payDayOfMonth: null }, '2026-11-18')).toBeNull();
   });
 });

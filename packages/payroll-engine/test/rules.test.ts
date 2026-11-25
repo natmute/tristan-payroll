@@ -1,12 +1,17 @@
 import { describe, it, expect } from 'vitest';
-import { calculatePayslip, defaultSettings, formatPounds, parsePounds, percentOf, type EmployeeInput, type PayrollSettings } from '../src';
+import {
+  calculatePayslip, defaultSettings, formatPounds, parsePounds, percentOf, withDefaults,
+  type EmployeeInput, type PayrollSettings, type PayslipResult,
+} from '../src';
+import { earnings, p } from './sample';
 
 const gov: EmployeeInput = {
-  category: 'government', salary: 27186, allowance: 4974,
-  exemptFromTaxCommunityMedical: false, customDeductions: [], creditBalance: 0,
+  category: 'government', earnings: earnings(27186, 4974),
+  exemptFromTaxCommunityMedical: false, recurringDeductions: [],
 };
-const expat: EmployeeInput = { ...gov, category: 'expat_contractor', salary: 200000, allowance: 0 };
-const amt = (r: ReturnType<typeof calculatePayslip>, code: string) => r.deductions.find((d) => d.code === code)?.amount;
+const STATUTORY_271 = 2412 + 965 + 4181 + 1286 + 200; // pension, community, tax, medical tax, disaster fund on 321.60
+const amt = (r: PayslipResult, key: string) => r.deductions.find((d) => d.key === key)?.amount;
+const earning = (r: PayslipResult, key: string) => r.earnings.find((e) => e.key === key)?.amount;
 
 describe('money helpers', () => {
   it('rounds half-up on exact half pennies', () => {
@@ -22,73 +27,158 @@ describe('money helpers', () => {
   });
 });
 
-describe('government full line-up', () => {
-  it('totals, net and employer pension for 271.86 + 49.74', () => {
-    const r = calculatePayslip(gov, defaultSettings);
-    // 24.12 + 9.65 + 41.81 + 12.86 + 2.00
-    expect(r.totalDeductions).toBe(2412 + 965 + 4181 + 1286 + 200);
-    expect(r.netPay).toBe(32160 - r.totalDeductions);
-    expect(r.employerPension).toBe(2412);
+describe('earnings: four fixed amounts', () => {
+  it('all four add up to total pay, and every percentage deduction is on the total (default)', () => {
+    const r = calculatePayslip({ ...gov, earnings: earnings(p('400.00'), p('50.00'), p('30.00'), p('20.00')) }, defaultSettings);
+    expect(r.totalPay).toBe(p('500.00'));
+    expect(amt(r, 'tax')).toBe(p('65.00'));
+    expect(amt(r, 'pension')).toBe(p('37.50'));
+    expect(amt(r, 'community')).toBe(p('15.00'));
+    expect(amt(r, 'medical')).toBe(p('20.00'));
   });
-  it('subtracts custom deductions', () => {
-    const r = calculatePayslip({ ...gov, customDeductions: [{ code: 'electricity', label: 'Electricity', amount: 1500 }] }, defaultSettings);
-    expect(amt(r, 'electricity')).toBe(1500);
-    expect(r.netPay).toBe(32160 - (2412 + 965 + 4181 + 1286 + 200) - 1500);
+  it('deductionsApplyToAllEarnings off: percentages only on Salary and Responsibility (the sample-sheet earnings)', () => {
+    const s: PayrollSettings = { ...defaultSettings, deductionsApplyToAllEarnings: false };
+    const r = calculatePayslip({ ...gov, earnings: earnings(p('400.00'), p('50.00'), p('30.00'), p('20.00')) }, s);
+    expect(r.totalPay).toBe(p('500.00'));
+    expect(amt(r, 'tax')).toBe(p('58.50')); // 13% of 450.00
   });
 });
 
-describe('expats and contractors', () => {
-  it('pay no tax, medical or community; only CDF 12.50 and heating gas 20.00', () => {
-    const r = calculatePayslip(expat, defaultSettings);
-    expect(r.deductions.map((d) => d.code)).toEqual(['cdf', 'heating_gas']);
-    expect(r.totalDeductions).toBe(1250 + 2000);
-    expect(r.employerPension).toBe(0);
+describe('government full line-up', () => {
+  it('totals, net and employer pension for 271.86 + 49.74', () => {
+    const r = calculatePayslip(gov, defaultSettings);
+    expect(r.totalDeductions).toBe(STATUTORY_271);
+    expect(r.netPay).toBe(32160 - STATUTORY_271);
+    expect(r.employerPension).toBe(2412);
   });
-  it('pension is a setting, default off, and can be switched on', () => {
-    const on: PayrollSettings = structuredClone(defaultSettings);
-    on.categories.expat_contractor.percent[0].enabled = true;
-    const r = calculatePayslip(expat, on);
-    expect(amt(r, 'pension')).toBe(15000);
-    expect(r.employerPension).toBe(15000);
+  it('a department exempt from employer pension: no employer contribution, employee pension still deducted', () => {
+    const r = calculatePayslip({ ...gov, employerPensionExempt: true }, defaultSettings);
+    expect(r.employerPension).toBe(0);
+    expect(amt(r, 'pension')).toBe(2412);
+  });
+  it('Government staff can have Heating Gas as a recurring deduction; it is not automatic for them', () => {
+    expect(amt(calculatePayslip(gov, defaultSettings), 'heating_gas')).toBeUndefined();
+    const r = calculatePayslip({ ...gov, recurringDeductions: [{ key: 'heating_gas', label: 'Heating Gas', amount: 4000 }] }, defaultSettings);
+    expect(amt(r, 'heating_gas')).toBe(4000);
+  });
+});
+
+describe('Expatriate and Contractor', () => {
+  const monthly = (category: 'expatriate' | 'contractor'): EmployeeInput =>
+    ({ ...gov, category, earnings: earnings(p('2400.00')) });
+
+  for (const category of ['expatriate', 'contractor'] as const) {
+    it(`${category}: £2,400.00 gives net £2,347.50 (CDF 12.50 + Heating Gas 40.00; no tax, medical tax or pension)`, () => {
+      const r = calculatePayslip(monthly(category), defaultSettings);
+      expect(r.deductions.map((d) => [d.key, d.amount])).toEqual([['cdf', 1250], ['heating_gas', 4000]]);
+      expect(r.netPay).toBe(p('2347.50'));
+      expect(r.employerPension).toBe(0);
+    });
+  }
+  it('Heating Gas is £40 by default for both', () => {
+    expect(defaultSettings.categories.expatriate.flat.find((f) => f.code === 'heating_gas')?.amount).toBe(4000);
+    expect(defaultSettings.categories.contractor.flat.find((f) => f.code === 'heating_gas')?.amount).toBe(4000);
+  });
+  it('the rule sets are separate: switching pension on for Contractor leaves Expatriate alone', () => {
+    const s: PayrollSettings = structuredClone(defaultSettings);
+    s.categories.contractor.percent[0].enabled = true;
+    expect(amt(calculatePayslip(monthly('contractor'), s), 'pension')).toBe(p('180.00'));
+    expect(calculatePayslip(monthly('contractor'), s).employerPension).toBe(p('180.00'));
+    expect(amt(calculatePayslip(monthly('expatriate'), s), 'pension')).toBeUndefined();
+  });
+  it('an unknown category is an error, not a silent zero', () => {
+    expect(() => calculatePayslip({ ...gov, category: 'expat_contractor' as never }, defaultSettings)).toThrow(/category/);
   });
 });
 
 describe('overtime', () => {
   // salary 1600.00 / 160 h = 10.00 per hour
-  const base: EmployeeInput = { ...gov, salary: 160000, allowance: 0 };
-  it('weekday and Saturday are 1.5x', () => {
-    const r = calculatePayslip({ ...base, overtime: [{ kind: 'weekday', hours: 2 }, { kind: 'saturday', hours: 2 }] }, defaultSettings);
-    expect(r.overtimePay).toBe(3000 + 3000);
+  const base: EmployeeInput = { ...gov, earnings: earnings(160000, 0, p('25.00')) };
+  const hours = (s: PayrollSettings, list: EmployeeInput['overtimeHours']) => calculatePayslip({ ...base, overtimeHours: list }, s);
+  const hoursMode: PayrollSettings = { ...defaultSettings, overtimeMode: 'hours' };
+
+  it("'fixed' (default): the typed Overtime Allowance is paid; hours do not change pay", () => {
+    const r = hours(defaultSettings, [{ kind: 'sunday', hours: 10 }]);
+    expect(earning(r, 'overtime')).toBe(p('25.00'));
+    expect(r.totalPay).toBe(160000 + 2500);
   });
-  it('Sunday and public holiday are 2x', () => {
-    const r = calculatePayslip({ ...base, overtime: [{ kind: 'sunday', hours: 3 }, { kind: 'public_holiday', hours: 1 }] }, defaultSettings);
-    expect(r.overtimePay).toBe(6000 + 2000);
+  it("'hours': weekday and Saturday are 1.5x, replacing the typed amount", () => {
+    const r = hours(hoursMode, [{ kind: 'weekday', hours: 2 }, { kind: 'saturday', hours: 2 }]);
+    expect(earning(r, 'overtime')).toBe(3000 + 3000);
   });
-  it('overtime counts towards total pay and percentage deductions', () => {
-    const r = calculatePayslip({ ...base, overtime: [{ kind: 'sunday', hours: 5 }] }, defaultSettings);
-    expect(r.totalPay).toBe(160000 + 10000);
-    expect(amt(r, 'tax')).toBe(percentOf(170000, 1300));
+  it("'hours': Sunday and public holiday are 2x, and count towards percentage deductions", () => {
+    const r = hours(hoursMode, [{ kind: 'sunday', hours: 3 }, { kind: 'public_holiday', hours: 1 }]);
+    expect(earning(r, 'overtime')).toBe(6000 + 2000);
+    expect(amt(r, 'tax')).toBe(percentOf(168000, 1300));
   });
 });
 
 describe('starters and leavers', () => {
-  it('pays by days worked (14 of 28 days = half)', () => {
-    const r = calculatePayslip({ ...gov, salary: 100000, allowance: 5000, proRata: { daysWorked: 14, daysInPeriod: 28 } }, defaultSettings);
-    expect(r.salary).toBe(50000);
-    expect(r.allowance).toBe(2500);
-    expect(r.totalPay).toBe(52500);
+  it('Salary and Responsibility are paid by days worked; Overtime and Offloading are typed per run, not scaled', () => {
+    const r = calculatePayslip(
+      { ...gov, earnings: earnings(100000, 5000, 3000, 2000), proRata: { daysWorked: 14, daysInPeriod: 28 } }, defaultSettings);
+    expect(r.earnings.map((e) => e.amount)).toEqual([50000, 3000, 2000, 2500]);
+    expect(r.totalPay).toBe(57500);
   });
 });
 
-describe('credit purchases', () => {
-  it('deducts the balance as its own line', () => {
-    const r = calculatePayslip({ ...gov, creditBalance: 2500 }, defaultSettings);
-    expect(amt(r, 'credit')).toBe(2500);
-    expect(r.creditCarriedForward).toBe(0);
+describe('recurring deductions: cap at net pay and carry forward', () => {
+  const after = 32160 - STATUTORY_271; // 216.12 left after statutory deductions
+  const ded = (key: string, amount: number, extra: object = {}) => ({ id: `row-${key}`, key, label: key, amount, ...extra });
+
+  it('taken in full when they fit', () => {
+    const r = calculatePayslip({ ...gov, recurringDeductions: [ded('posb', 5000), ded('island_store', 1500)] }, defaultSettings);
+    expect(r.netPay).toBe(after - 6500);
+    expect(r.carriedForward).toEqual([]);
   });
-  it('never takes net pay below zero; the rest carries forward', () => {
-    const r = calculatePayslip({ ...gov, creditBalance: 999999 }, defaultSettings);
+  it('net pay never goes below zero: earlier deductions are taken in full, the rest carries forward', () => {
+    const r = calculatePayslip({ ...gov, recurringDeductions: [ded('posb', 15000), ded('island_store', 10000), ded('electricity', 5000)] }, defaultSettings);
     expect(r.netPay).toBe(0);
-    expect(r.creditCarriedForward).toBe(999999 - amt(r, 'credit')!);
+    expect(amt(r, 'posb')).toBe(15000);
+    expect(amt(r, 'island_store')).toBe(after - 15000);
+    expect(amt(r, 'electricity')).toBe(0);
+    expect(r.carriedForward).toEqual([
+      { sourceId: 'row-island_store', key: 'island_store', amount: 10000 - (after - 15000) },
+      { sourceId: 'row-electricity', key: 'electricity', amount: 5000 },
+    ]);
+  });
+  it('a shortfall carried in is added to the amount due', () => {
+    const r = calculatePayslip({ ...gov, recurringDeductions: [ded('posb', 5000, { carriedForward: 1234 })] }, defaultSettings);
+    expect(amt(r, 'posb')).toBe(6234);
+  });
+  it('a capped transfer keeps Commission at 3% of what is actually transferred', () => {
+    const r = calculatePayslip({ ...gov, recurringDeductions: [ded('posb', 20000), ded('transfers', 5000)] }, defaultSettings);
+    const t = amt(r, 'transfers')!;
+    expect(amt(r, 'transfer_commission')).toBe(percentOf(t, 300));
+    expect(r.netPay).toBeGreaterThanOrEqual(0);
+    expect(r.netPay).toBeLessThanOrEqual(1); // within a penny of zero
+    expect(r.carriedForward).toEqual([{ sourceId: 'row-transfers', key: 'transfers', amount: 5000 - t }]);
+  });
+  it('statutory deductions are never cut', () => {
+    const tiny: EmployeeInput = { ...gov, category: 'expatriate', earnings: earnings(3000), recurringDeductions: [ded('posb', 1000)] };
+    const r = calculatePayslip(tiny, defaultSettings);
+    expect(r.netPay).toBe(3000 - 1250 - 4000);
+    expect(amt(r, 'posb')).toBe(0);
+  });
+});
+
+describe('withDefaults', () => {
+  it('maps older saved settings: old category dropped, new ones filled, renamed setting kept, retired one gone', () => {
+    const old = {
+      ...structuredClone(defaultSettings),
+      categories: { government: defaultSettings.categories.government, expat_contractor: defaultSettings.categories.expatriate },
+      deductionsApplyToOvertime: false, payslipShowAllLines: true,
+      leave: { annualDays: 15, annualDaysLongService: 21, longServiceYears: 5, annualDaysSenior: 25, sickDays: 30 },
+    } as unknown as Partial<PayrollSettings>;
+    delete (old as Record<string, unknown>).deductionsApplyToAllEarnings;
+    const s = withDefaults(old);
+    expect(Object.keys(s.categories)).toEqual(['government', 'expatriate', 'contractor']);
+    expect(s.deductionsApplyToAllEarnings).toBe(false);
+    expect('payslipShowAllLines' in s).toBe(false);
+    expect('deductionsApplyToOvertime' in s).toBe(false);
+    expect(s.leave).toEqual({ ...defaultSettings.leave, sickDays: 30 });
+  });
+  it('keeps saved values', () => {
+    expect(withDefaults({ ...defaultSettings, transferCommissionBps: 500 }).transferCommissionBps).toBe(500);
   });
 });

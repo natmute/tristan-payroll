@@ -1,24 +1,14 @@
 // Pay-date helpers. Dates are plain "YYYY-MM-DD" strings, calculated in UTC (Tristan da Cunha is on GMT).
+import { DAY_MS, toIso, toUtc } from './dates';
 
 export interface PayCycle {
   cycle: 'four_weekly' | 'monthly';
-  /** A known pay date. Four-weekly dates repeat every 28 days from it. */
+  /** A known pay date. Four-weekly dates repeat every `cycleLengthDays` from it. */
   anchorPayDate: string | null;
+  /** Four-weekly cycles: days between pay dates (28). A setting, not code. */
+  cycleLengthDays: number | null;
   /** Monthly cycles: the day of the month. Clamped to the month's last day (31 in February -> 28 or 29). */
   payDayOfMonth: number | null;
-}
-
-const DAY_MS = 86_400_000;
-const pad = (n: number) => String(n).padStart(2, '0');
-
-function toUtc(iso: string): number {
-  const [y, m, d] = iso.split('-').map(Number);
-  return Date.UTC(y, m - 1, d);
-}
-
-function toIso(ms: number): string {
-  const d = new Date(ms);
-  return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
 }
 
 /** Monthly pay date for a year and zero-based month, clamped to the month's last day. */
@@ -36,7 +26,7 @@ export function payDatesAround(c: PayCycle, todayIso: string, before = 2, after 
   if (!next) return [];
   const dates: string[] = [];
   if (c.cycle === 'four_weekly') {
-    for (let i = -before; i <= after; i++) dates.push(toIso(toUtc(next) + i * 28 * DAY_MS));
+    for (let i = -before; i <= after; i++) dates.push(toIso(toUtc(next) + i * c.cycleLengthDays! * DAY_MS));
   } else {
     const n = new Date(toUtc(next));
     for (let i = -before; i <= after; i++) dates.push(monthlyDate(n.getUTCFullYear(), n.getUTCMonth() + i, c.payDayOfMonth!));
@@ -49,10 +39,10 @@ export function nextPayDate(c: PayCycle, todayIso: string): string | null {
   const today = toUtc(todayIso);
 
   if (c.cycle === 'four_weekly') {
-    if (!c.anchorPayDate) return null;
+    if (!c.anchorPayDate || !c.cycleLengthDays || c.cycleLengthDays < 1) return null;
     const anchor = toUtc(c.anchorPayDate);
     if (today <= anchor) return c.anchorPayDate;
-    const step = 28 * DAY_MS;
+    const step = c.cycleLengthDays * DAY_MS;
     return toIso(anchor + Math.ceil((today - anchor) / step) * step);
   }
 
