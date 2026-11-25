@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { addTotals as addUp, buildRun, formatPounds, defaultSettings, reconcileSummary, summariseRun, type RunEmployee, type RunSummary } from '../src';
+import { addTotals as addUp, buildRun, formatPounds, defaultSettings, reconcileSummary, summariseRun, sumPayslips, type RunEmployee, type RunSummary } from '../src';
 import { SHEET, earnings, p, toInput } from './sample';
 
 // A mixed run: the 7 sample-sheet employees (department 12), plus Government staff in two other departments,
@@ -130,5 +130,13 @@ describe('reconcileSummary', () => {
     const r = reconcileSummary(summary, payslips, [{ ...stored, employerPension: stored.employerPension + 1 }]);
     expect(r.problems).toHaveLength(1);
     expect(r.problems[0]).toMatch(/^Stored government run employer pension against the summary/);
+  });
+});
+
+describe('sumPayslips', () => {
+  it('adds up payslip totals with a count; missing fields count as zero', () => {
+    expect(sumPayslips([{ totalPay: 101, netPay: 90 }, { totalPay: 202, totalDeductions: 5, netPay: 197, employerPension: 7 }]))
+      .toEqual({ count: 2, totalPay: 303, totalDeductions: 5, netPay: 287, employerPension: 7 });
+    expect(sumPayslips([])).toEqual({ count: 0, totalPay: 0, totalDeductions: 0, netPay: 0, employerPension: 0 });
   });
 });

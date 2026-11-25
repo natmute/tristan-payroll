@@ -99,6 +99,18 @@ export interface PayslipTotals {
 }
 
 /** The totals stored on a finalised run (written by the database when the run was finalised). */
+/** Adds up payslip totals (a missing field counts as £0.00), with a count. For run lists that only need the totals. */
+export function sumPayslips(payslips: Partial<PayslipTotals>[]): PayslipTotals & { count: number } {
+  const out = { count: payslips.length, totalPay: 0, totalDeductions: 0, netPay: 0, employerPension: 0 };
+  for (const p of payslips) {
+    out.totalPay += p.totalPay ?? 0;
+    out.totalDeductions += p.totalDeductions ?? 0;
+    out.netPay += p.netPay ?? 0;
+    out.employerPension += p.employerPension ?? 0;
+  }
+  return out;
+}
+
 export interface StoredRunTotals {
   category: Category;
   totalEarnings: number;
@@ -166,11 +178,12 @@ export function reconcileSummary(summary: RunSummary, payslips: PayslipTotals[],
     compare(`${c.category} departments against the ${c.category} subtotal`, addTotals(c.byDepartment.map((d) => d.totals)), c.totals);
   }
 
-  same('Grand total headcount against the number of payslips', g.headcount, payslips.length, false);
-  same('Grand total earnings against the sum of payslip total pay', g.totalEarnings, payslips.reduce((s, p) => s + p.totalPay, 0));
-  same('Grand total deductions against the sum of payslip deductions', g.totalDeductions, payslips.reduce((s, p) => s + p.totalDeductions, 0));
-  same('Grand total net pay against the sum of payslip net pay', g.netPay, payslips.reduce((s, p) => s + p.netPay, 0));
-  same('Grand total employer pension against the sum of payslip employer pension', g.employerPension, payslips.reduce((s, p) => s + p.employerPension, 0));
+  const slips = sumPayslips(payslips);
+  same('Grand total headcount against the number of payslips', g.headcount, slips.count, false);
+  same('Grand total earnings against the sum of payslip total pay', g.totalEarnings, slips.totalPay);
+  same('Grand total deductions against the sum of payslip deductions', g.totalDeductions, slips.totalDeductions);
+  same('Grand total net pay against the sum of payslip net pay', g.netPay, slips.netPay);
+  same('Grand total employer pension against the sum of payslip employer pension', g.employerPension, slips.employerPension);
 
   same('Itemised earnings against total earnings', items(g.earnings), g.totalEarnings);
   same('Itemised deductions against total deductions', items(g.deductions), g.totalDeductions);
