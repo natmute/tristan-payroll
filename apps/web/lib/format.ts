@@ -13,6 +13,11 @@ export function gbp(pence: number): string {
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
+/** 12345678 -> "123,456.78": pounds without the sign, for tables headed "£". */
+export function amount(pence: number): string {
+  return gbp(pence).replace('£', '');
+}
+
 /** "2026-11-18" -> "18 Nov 2026" */
 export function ukDate(iso: string | null | undefined): string {
   if (!iso) return '-';

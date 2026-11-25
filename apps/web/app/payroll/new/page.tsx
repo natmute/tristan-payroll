@@ -1,9 +1,10 @@
 import Link from 'next/link';
-import { buildRun, CATEGORIES, payDatesAround, salaryVoucherFor, type Category, type PayCycle } from '@tristan/payroll-engine';
+import { buildRun, CATEGORIES, salaryVoucherFor, type Category, type PayCycle } from '@tristan/payroll-engine';
 import { db } from '@/lib/supabase';
 import { currentRole } from '@/lib/role';
-import { addDays, CATEGORY_LABELS, CYCLE_LABELS, deptLabel, ukDate } from '@/lib/format';
+import { CATEGORY_LABELS, CYCLE_LABELS, deptLabel, ukDate } from '@/lib/format';
 import { loadRunEmployees, loadSettings } from '@/lib/payroll';
+import { suggestedRunDates } from '@/lib/runDates';
 import { StaffOnly } from '@/components/StaffOnly';
 import { ActionForm } from '@/components/ActionForm';
 import { SelectField, TextField } from '@/components/FormFields';
@@ -37,17 +38,11 @@ export default async function NewRunPage({
     ? { cycle: row.cycle, anchorPayDate: row.anchor_pay_date, cycleLengthDays: row.cycle_length_days, payDayOfMonth: row.pay_day_of_month }
     : null;
   const today = new Date().toISOString().slice(0, 10);
-  const dates = cycle ? payDatesAround(cycle, today, 3, 1) : [];
-  // Default to the latest pay date that has already arrived, otherwise the next one.
-  const payDate = sp.pay_date && /^\d{4}-\d{2}-\d{2}$/.test(sp.pay_date)
-    ? sp.pay_date
-    : [...dates].reverse().find((d) => d <= today) ?? dates[0] ?? '';
-
-  // TODO(client): how does the pay period relate to the pay date? Assumed: the period ends on the pay date
-  // and starts the day after the previous pay date. Both dates can be edited here.
-  const previous = cycle && payDate ? (payDatesAround(cycle, payDate, 1, 0)[0] ?? null) : null;
-  const periodEnd = payDate;
-  const periodStart = previous && previous !== payDate ? addDays(previous, 1) : payDate ? addDays(payDate, -27) : '';
+  // Default pay date and period (see suggestedRunDates for the TODO(client) on how a period relates to its pay date).
+  const asked = sp.pay_date && /^\d{4}-\d{2}-\d{2}$/.test(sp.pay_date) ? sp.pay_date : undefined;
+  const { dates, payDate, periodStart, periodEnd } = cycle
+    ? suggestedRunDates(cycle, today, asked)
+    : { dates: [] as string[], payDate: asked ?? '', periodStart: '', periodEnd: asked ?? '' };
 
   // How many people would be in this run, and the default Salary Voucher number for the pay date.
   let count: number | null = null;

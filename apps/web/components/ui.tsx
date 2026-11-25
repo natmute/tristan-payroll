@@ -17,6 +17,7 @@ const CHIP: Record<string, string> = {
   amber: 'bg-amber-100 text-amber-900',
   grey: 'bg-slate-200 text-slate-700',
   blue: 'bg-primary-100 text-primary-800',
+  red: 'bg-red-100 text-red-800',
 };
 
 // Colour is never the only signal: the chip always carries text.
