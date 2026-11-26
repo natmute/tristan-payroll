@@ -108,9 +108,9 @@ insert into leave_reasons (name, code, counts_against, display_order) values
 on conflict (name) do nothing;
 
 -- ---------------------------------------------------------------------------
--- Settings: the first version. Rates unchanged; three categories; Heating Gas £40.
--- Keep in step with defaultSettings in packages/payroll-engine/src/settings.ts. The engine step adds
--- overtimeMode, deductionsApplyToAllEarnings, leaveYearStart and the voucher settings, and retires payslipShowAllLines.
+-- Settings: the first version, exactly the engine's defaultSettings (packages/payroll-engine/src/settings.ts):
+-- three categories, Heating Gas £40, overtime as a fixed amount, leave from the leave tiers, the voucher settings.
+-- apps/web/lib/seedSettings.test.ts fails if the two ever differ.
 -- ---------------------------------------------------------------------------
 insert into settings_versions (effective_from, reason, created_by, settings)
 select date '2020-01-01', 'Initial settings', 'Setup', '{
@@ -121,11 +121,12 @@ select date '2020-01-01', 'Initial settings', 'Setup', '{
         {"code":"tax","label":"Income tax","bps":1300,"enabled":true,"exemptable":true},
         {"code":"pension","label":"Employee pension","bps":750,"enabled":true,"exemptable":false,"employerBps":750},
         {"code":"community","label":"Community service","bps":300,"enabled":true,"exemptable":true},
-        {"code":"medical","label":"Medical","bps":400,"enabled":true,"exemptable":true}
+        {"code":"medical","label":"Medical tax","bps":400,"enabled":true,"exemptable":true}
       ],
       "flat": [
         {"code":"disaster","label":"Disaster fund","amount":200,"enabled":true,"exemptable":true}
-      ]
+      ],
+      "voucher": {"basis":"cycle","anchorPayDate":"2026-11-16","cycleLengthDays":28}
     },
     "expatriate": {
       "standardHoursPerPeriod": 173,
@@ -134,8 +135,9 @@ select date '2020-01-01', 'Initial settings', 'Setup', '{
       ],
       "flat": [
         {"code":"cdf","label":"Community Development Fee","amount":1250,"enabled":true,"exemptable":false},
-        {"code":"heating_gas","label":"Heating gas","amount":4000,"enabled":true,"exemptable":false}
-      ]
+        {"code":"heating_gas","label":"Heating Gas","amount":4000,"enabled":true,"exemptable":false}
+      ],
+      "voucher": {"basis":"month"}
     },
     "contractor": {
       "standardHoursPerPeriod": 173,
@@ -144,18 +146,22 @@ select date '2020-01-01', 'Initial settings', 'Setup', '{
       ],
       "flat": [
         {"code":"cdf","label":"Community Development Fee","amount":1250,"enabled":true,"exemptable":false},
-        {"code":"heating_gas","label":"Heating gas","amount":4000,"enabled":true,"exemptable":false}
-      ]
+        {"code":"heating_gas","label":"Heating Gas","amount":4000,"enabled":true,"exemptable":false}
+      ],
+      "voucher": {"basis":"month"}
     }
   },
+  "overtimeMode": "fixed",
   "overtime": {"weekdayAndSaturdayBps":15000,"sundayAndHolidayBps":20000},
   "proRataBasis": "calendar_days",
-  "deductionsApplyToOvertime": true,
+  "proRataEarningKeys": ["salary","responsibility"],
+  "deductionsApplyToAllEarnings": true,
+  "percentBaseEarningKeys": ["salary","responsibility"],
   "transferCommissionBps": 300,
   "netChangeWarningBps": 1000,
-  "leave": {"annualDays":15,"annualDaysLongService":21,"longServiceYears":5,"annualDaysSenior":25,"sickDays":25},
-  "payslipShowAllLines": true,
-  "taxYearStartMonth": 12
+  "leave": {"sickDays":25,"yearStart":"12-01","carryForwardCapDays":null,"proRataFirstYear":false},
+  "taxYearStartMonth": 12,
+  "salaryVoucher": {"yearStart":"12-01","max":13}
 }'::jsonb
 where not exists (select 1 from settings_versions);
 
@@ -165,7 +171,7 @@ where not exists (select 1 from settings_versions);
 --       the Responsibility Allowance (TODO(client): confirm the old £49.74 allowance is that one). Do not change them.
 --  8    mid-period starter (30 Nov 2026, inside the period 17 Nov to 14 Dec 2026)
 --  9-10 Expatriate, 11-12 Contractor (monthly). 13 has no email. 22 is a leaver (4 Dec 2026). 3 is the HOD.
--- Salaries other than 1-7 are invented placeholders, per pay period (4 weeks for Government, a month otherwise).
+-- Salaries other than 1-7 are invented (fictional), per pay period (4 weeks for Government, a month otherwise).
 -- ---------------------------------------------------------------------------
 create temporary table seed_people (
   n int, first_name text, last_name text, email text, category text, dept int, grade text, job_title text,

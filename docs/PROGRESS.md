@@ -1,6 +1,6 @@
 # Progress and handover notes
 
-Last updated: Thu 19 Nov 2026 (end of Thursday's session). Demo: Fri 20 Nov 2026.
+Last updated: Thu 26 Nov 2026. The demo was on Fri 20 Nov 2026; the change request of 24 Nov 2026 is being built.
 The rules, conventions and open questions live in `CLAUDE.md`. This file records **where the build stands**.
 
 ## How to run it
@@ -54,61 +54,67 @@ The rules, conventions and open questions live in `CLAUDE.md`. This file records
   which also compares the summary with each payslip's stored columns and a finalised run's stored totals.
   Shared code: `lib/runTotals.ts` (loader), `lib/totals.ts` (selection and columns, unit-tested), `components/RunTotals.tsx`.
   The dashboard key figures are now the selected runs' All staff totals (the old projections are gone).
-- Only adjusted to keep working, redone in later steps:
-  departments and grades (Lists & Codes to come). There is no CSV import (none existed; not built).
+- Lists & Codes (section 11; done 26 Nov 2026): see What is built below. There is no CSV import (none existed; not built).
 - Known: the browser tests sometimes log a React hydration warning (#418) on payroll run pages, only on the production
   build and only during a sequence of actions (create, submit, approve, finalise). Never on plain reloads (52 tries) and
   never on the dev server, even for the identical flow. Functionality is unaffected. Investigate.
-- The October demo runs (`db:history`) are not back yet.
+- There are no demo payroll runs in the database (the October runs from `db:history` are gone). Create runs from the New payroll run screen.
 
 Supabase project region is eu-west-1 (Ireland). Hosting must be UK/EU. See the data-residency question below.
 
 ## What is built
 
+Current as of 26 Nov 2026, after the change request of 24 Nov 2026.
+
 **Payroll engine** (`packages/payroll-engine`, no dependencies, all in pence and basis points)
-- **Overtime entry** (Payroll > a draft run > Enter overtime): hours per employee for weekday, Saturday, Sunday and public holiday. Saving recalculates each payslip with the run's own settings. Hours survive Recalculate. Read-only once the run is submitted.
-- **Year to date** on every payslip, screen and PDF: total pay, income tax, employee pension and net pay for the tax year (setting `taxYearStartMonth`, default December), from the employee's finalised payslips up to and including this one. On a draft it adds this payslip to the finalised ones.
-- Payslip calculation, overtime, part-period pay, credit cap and carry-forward, expat rule set.
-- `buildRun` (who is in a period, starters and leavers by days worked), `checkRun` (blocking errors and warnings),
-  `compareRuns` (totals and flagged net changes with reasons), `nextPayDate` and `payDatesAround`.
+- Payslip calculation per category (Government, Expatriate, Contractor), four fixed-amount earnings, statutory deductions
+  from settings, recurring deductions (capped at net pay with the rest carried forward), Transfers plus a separate
+  Commission line, employer pension with per-department exemption, part-period pay for starters and leavers.
+- Overtime is a fixed amount (`overtimeMode = 'fixed'`); the hours x multiplier code stays for `overtimeMode = 'hours'`.
+- `buildRun`, `checkRun` (blocking errors and warnings, including the Salary Voucher check), `compareRuns`,
+  `nextPayDate`, `payDatesAround`, `salaryVoucherFor`, `leaveBalance`, year-to-date totals.
+- `summariseRun` (totals by department and category), `reconcileSummary` (proves they add up to the penny), `sumPayslips`.
 - The 7-employee Telecommunications sample sheet reproduces to the penny, including net pay and totals.
 
 **Database** (`supabase/`)
-- Tables for departments, pay grades, employees, deduction types, custom deductions, credit purchases,
-  settings (one JSON row), pay cycles, pay runs, payslips and the audit log. RLS is on with no policies, so the public
-  key reads nothing. Only the server (service role) touches data.
+- Reference lists (departments, earning types, deduction types, pay grades, leave tiers, leave reasons), employees with
+  standing earnings and recurring deductions, leave taken and balances, versioned settings, pay cycles, pay runs,
+  payslips (with a stored snapshot once finalised), saved payslip files and the audit log. No credit purchases and no
+  employee numbers. RLS is on with no policies, so the public key reads nothing; only the server (service role) touches data.
 - A finalised run and its payslips are locked by database triggers. `finalise_pay_run()` finalises in one transaction.
-- Seed: fictional names only. T001-T007 are the sample sheet, T008 a starter, X001-X002 placeholder expats.
+- Nothing used in Lists & Codes can be deleted: foreign keys, plus a guard for keys inside payslip JSON (migration
+  `20261127000000_lists_and_codes_delete_guard.sql`).
+- Seed: fictional names only. 24 employees (rows 1-7 are the sample sheet), the real department list and codes, and the
+  first settings version, which is exactly the engine's `defaultSettings` (a unit test keeps them in step).
+- `npm run db:check` and `npm run db:check-totals` check the seeded database (see How to run it).
 
-**App** (`apps/web`, Next.js + Tailwind, blue theme; the "Prototype, demo data" banner was removed on 20 Nov 2026)
-- Role switcher in the header: three buttons (Administrator, Payroll officer, Employee), one click each, the current role highlighted. Staff also get a
-  "Employee view for" picker. An Employee sees no picker and no list of colleagues, only their own name. A browser with no choice made starts as Administrator.
+**App** (`apps/web`, Next.js + Tailwind, blue theme)
+- Role switcher in the header (Administrator, Payroll officer, Employee). Staff also get an "Employee view for" picker.
   Employees see no staff screens.
-- Dashboard (a different page for each role): the Administrator (approver) sees what is waiting for approval or finalising first, then the finance
-  figures (including deductions and tax collected), settings in force or scheduled, recent activity and data to fix. The Payroll officer sees the next
-  pay dates with a Start a run button, their own runs in progress and what to fix before the next run, with headcount and pay figures only.
-  The Employee sees their own portal. (Earlier line follows.) Dashboard: KPIs (projected until a run is finalised), pending actions, by-category table, recent runs, departments.
-- Employees: list with filters, detail page with a calculation preview, add and edit, recurring deductions, credit purchases.
-- Departments and Pay grades: list, add and edit (administrators only).
-- Payroll: list, set up, review (checks, comparison, lines, settings applied), approve, finalise, per-employee breakdown.
-- Payslip: on-screen payslip and a PDF (`@react-pdf/renderer`) built from one shared data shape (`apps/web/lib/payslip.ts`).
-  Client line order, statutory lines always shown, transfers as one line with the commission shown on screen, employer pension
-  as a separate contribution line, a DRAFT notice until the run is finalised. Download PDF, Print, and a stubbed
-  "Resend email" (audit entry, nothing sent). Employees with no email get a "download and hand out" message.
-  Payslips list every deduction line even at 0.00, like the client's paper payslip (setting `payslipShowAllLines`, on by default; turn it off in Settings to show only lines that apply).
-  The Tristan da Cunha coat of arms is on the payslip, the PDF, the header and the tab icon (`apps/web/public/logo.png`; the PDF uses a copy embedded in `apps/web/lib/logo.ts`, so replace both if the logo changes).
-- Payment summary and receipt slips (`/payroll/<run>/payments`): a printable list of net pay per employee, or one receipt slip each in the paper format
-  (Name, Date, "No.1 Telecommunications", Signature line, Total). Signature on or off. Linked from the run page.
-- Demo history: two finalised runs (Government 19 Oct, Expats 20 Oct) generated with the engine. The 16 Nov Government run
-  compares against the October one (flags one salary change and one new starter).
-- Tax & Deduction Settings (`/settings`): every change is a new version with an effective date and a reason. A run uses the version in force
-  on its pay date and keeps a copy. Admins edit, payroll officers view. Settings that still depend on a client answer carry a
-  "needs client confirmation" tag. Leave entitlements are settings too.
-- Audit Log (`/audit`, admin only): filter by area, who and date; shows before/after and settings changes in plain English. Role switches are logged.
-- Employee portal, laid out as tiles like other payroll self-service homes (title bar, summary, link to the detail): My Latest Payslip (with next pay date),
-  My Time Off (annual and sick, with meters), My Pension (what you pay and what the employer pays), My Pay History (with tax withheld), My Deductions. Employees see only their own
-  finalised data (other people's payslips are 404/403). The header gains an employee picker when the Employee role is chosen.
-- Leave (`/leave`): entitlements from settings and start dates; taken is entered by hand (admin). No requests or approvals.
+- Dashboards: the Administrator sees approvals, key figures, totals by department, settings, activity and data to fix;
+  the Payroll officer sees next pay dates, their runs, data to fix and the same totals by department. Key figures and
+  totals come from the selected runs (one dropdown per category) through the engine, with a "Totals reconcile" indicator.
+- Employees: list with filters, detail page with a calculation preview, add and edit (category, department, grade,
+  leave tier, the four earnings, working hours with Lock / Unlock), recurring deductions with dates.
+- Departments: totals by department for the selected runs, an itemised statement per department, the pay cycles and the
+  department list with codes. Departments are added and edited in Lists & Codes.
+- Lists & Codes (`/lists`): departments, deduction types and codes, earning types and codes, pay grades, leave tiers,
+  leave reasons. Administrators add, rename, change codes, deactivate and reactivate, always with a reason; payroll
+  officers view only. Every change goes to the Audit Log with before and after. Delete only for rows never used.
+  The old `/grades` and `/departments/.../edit` addresses redirect here.
+- Payroll: list, set up (with the Salary Voucher number), run entry (the four earnings for this run, hours for unlocked
+  staff), review (checks, comparison, lines, settings applied), submit, approve, finalise, per-employee breakdown.
+- Payslip (screen and PDF from one data shape): Salary Voucher number, name, category, department, period and pay date;
+  only lines that are not £0.00; totals always; leave block; employer contribution when not zero. Save in system,
+  Download PDF and Send email (stubbed) on the payslip and the payslip list; finalised payslips come from their snapshot.
+  The coat of arms is on the payslip, the PDF, the header and the tab icon.
+- Payment summary and receipt slips (`/payroll/<run>/payments`), with a signature on/off option.
+- Tax & Deduction Settings (`/settings`): versioned with an effective date and a reason; a run keeps a copy of the
+  version it used. Admins edit, payroll officers view. Client-dependent settings carry a "needs client confirmation" tag.
+- Leave (`/leave` and on each employee): entitlement from the leave tier, carried forward, taken, balance, sick leave
+  and Leave in Lieu, from the engine. Administrators record leave by hand. No requests or approvals.
+- Audit Log (`/audit`, admin only): filter by area (including Lists & Codes), who and date; before/after in plain English.
+- Employee portal: latest payslip, time off, pension, pay history, deductions. Employees see only their own finalised data.
 - Demo access gate: set `DEMO_ACCESS_CODE` and every page asks for it first (the prototype has no login). See `docs/DEPLOY.md`.
 - Every database call has a timeout; reads retry; slow calls are logged (Starlink can stall).
 
@@ -119,22 +125,23 @@ Supabase project region is eu-west-1 (Ireland). Hosting must be UK/EU. See the d
 | Mon | Scaffold, CLAUDE.md, engine | Done |
 | Tue | Schema, seed, employees, departments, grades | Done |
 | Wed | Payroll run | Done (set up, review, approve, finalise, lock) |
-| Wed | Credit purchases | Done (record, deduct on finalise, part payments) |
-| Wed | Expat rules | Done (engine, seeded 20 Oct run, expat payslip checked in the browser) |
-| Wed | Payslip PDF | Done (screen, PDF, print, stubbed resend) |
+| Wed | Credit purchases | Built, then removed by the change request of 24 Nov 2026 |
+| Wed | Expat rules | Done (now Expatriate and Contractor, kept apart in settings) |
+| Wed | Payslip PDF | Done (screen, PDF, the three buttons) |
 | Thu | Settings page with versioning | Done |
 | Thu | Audit log screen | Done |
-| Thu | Employee portal and leave display | Done |
-| Thu | Dashboard (actual figures, working New run button) | Done |
+| Thu | Employee portal and leave | Done |
+| Thu | Dashboard | Done (totals by department, 25 Nov) |
+| 26 Nov | Lists & Codes | Done |
 | Thu | Vercel deploy | **Prepared, not deployed.** Needs a decision on which account and the access code. See `docs/DEPLOY.md` |
 | Fri | Buffer and rehearsal | |
 
 ## Not built yet, in the order I would do it
 
 1. **Deploy to Vercel** (guide in `docs/DEPLOY.md`).
-3. **Correction runs.** Today a second run for the same category and pay date is refused, so a finalised mistake cannot yet be corrected.
-5. Sidebar layout (the kickoff prompt asked for one; we kept the top header on request).
-6. Move the test scripts into the repo (see below), and run `npm run db:reset` once to confirm it works.
+2. **Correction runs.** Today a second run for the same category and pay date is refused, so a finalised mistake cannot yet be corrected.
+3. Sidebar layout (the kickoff prompt asked for one; we kept the top header on request).
+4. Move the test scripts into the repo (see below), and run `npm run db:reset` once to confirm it works.
 
 ## Test tooling is not in the repo
 
@@ -163,10 +170,9 @@ Those scripts create their own test rows and remove them afterwards. To remove t
 - The Employee role currently has no way to open staff payslip pages (by design). Real login replaces the demo employee picker in the full build.
 - `npm audit` reports issues in build-time tooling (Vitest/Vite/esbuild, PostCSS inside Next). None handle user input. Revisit at deploy.
 - First page load after a rebuild can take a few seconds (Supabase round trips are 300-900 ms from the dev machine).
-- Dashboard figures are projections until a run is finalised, and say so.
 - Email is stubbed. Real auth and RLS policies come in the full build (24 Nov).
 
-## Commit history (newest first)
+## Commit history (early commits; see `git log` for everything since)
 
 e274122 payroll run flow · 1da1438 run lifecycle in the database · 5a3c880 engine run logic · 35fab68 dashboard ·
 dde335f pay dates and anchor · 2a5e5e0 editing and audit log · 83cb841 tick Tuesday · e7f8956 employees, departments, grades pages ·
