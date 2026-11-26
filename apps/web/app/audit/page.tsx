@@ -29,7 +29,12 @@ function Detail({ d }: { d: Row['detail'] }) {
   if (before && after && !Array.isArray(d.changes)) {
     for (const k of Object.keys(after)) lines.push(`${k.replace(/_/g, ' ')}: ${show(k, before[k])} to ${show(k, after[k])}`);
   } else if (after && !before) {
-    lines.push(`created: ${Object.entries(after).filter(([k]) => ['first_name', 'last_name', 'name', 'code'].includes(k)).map(([k, v]) => show(k, v)).join(' ')}`);
+    // Lists & Codes entries name the item and record every field; older entries keep the short form.
+    lines.push(d.item
+      ? `created with ${Object.entries(after).map(([k, v]) => `${k.replace(/_/g, ' ')} ${show(k, v)}`).join(', ')}`
+      : `created: ${Object.entries(after).filter(([k]) => ['first_name', 'last_name', 'name', 'code'].includes(k)).map(([k, v]) => show(k, v)).join(' ')}`);
+  } else if (before && !after) {
+    lines.push(`deleted; it had ${Object.entries(before).map(([k, v]) => `${k.replace(/_/g, ' ')} ${show(k, v)}`).join(', ')}`);
   }
   for (const [k, v] of Object.entries(d)) {
     if (['changes', 'before', 'after'].includes(k)) continue;
@@ -73,7 +78,7 @@ export default async function AuditPage({
               <select name="area" defaultValue={sp.area ?? ''} className={field}>
                 <option value="">All</option>
                 {[['run', 'Payroll runs'], ['settings', 'Settings'], ['employee', 'Employees'], ['deduction', 'Deductions'], 
-                  ['department', 'Departments'], ['grade', 'Pay grades'], ['payslip', 'Payslips'], ['leave', 'Leave'], ['role', 'Role switches']]
+                  ['list', 'Lists & Codes'], ['department', 'Departments (before 26 Nov)'], ['grade', 'Pay grades (before 26 Nov)'], ['payslip', 'Payslips'], ['leave', 'Leave'], ['role', 'Role switches']]
                   .map(([v, l]) => <option key={v} value={v}>{l}</option>)}
               </select>
             </label>

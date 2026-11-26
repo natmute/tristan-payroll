@@ -91,6 +91,17 @@ const id = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
   const f = (await q('select status, total_gross, total_net, employer_pension from pay_runs where id = $1', [run]))[0];
   ok('finalise_pay_run works without credit purchases', f.status === 'finalised' && +f.total_gross === 32160 && +f.total_net === 13116 && +f.employer_pension === 2412, JSON.stringify(f));
   await expectFails('finalised run is locked', `update pay_runs set salary_voucher = 2 where id = '${run}'`);
+  // Lists & Codes: nothing used is ever hard-deleted (foreign keys, plus the guard for keys inside payslip JSON).
+  await expectFails('engine earning type cannot be deleted', `delete from earning_types where engine_key = 'salary'`);
+  await expectFails('engine deduction type cannot be deleted', `delete from deduction_types where engine_key = 'tax'`);
+  await expectFails('deduction type in use cannot be deleted', `delete from deduction_types where name = 'POSB'`);
+  await expectFails('department in use cannot be deleted', `delete from departments where number = 12`);
+  await expectFails('leave tier in use cannot be deleted', `delete from leave_tiers where name = 'Standard'`);
+  const guardType = (await q(`insert into deduction_types (name, kind, display_order) values ('Check guard', 'recurring', 9999) returning id`))[0].id;
+  const guardRun = (await q(`insert into pay_runs (category, period_start, period_end, pay_date) values ('government','2030-01-01','2030-01-28','2030-01-28') returning id`))[0].id;
+  await q(`insert into payslips (pay_run_id, employee_id, inputs, result, total_pay, total_deductions, net_pay, employer_pension)
+    values ($1, $2, '{}', $3, 0, 0, 0, 0)`, [guardRun, id(2), JSON.stringify({ earnings: [], deductions: [{ key: guardType, label: 'Check guard', amount: 1 }] })]);
+  await expectFails('a deduction type that is only on a payslip cannot be deleted', `delete from deduction_types where id = '${guardType}'`);
   await c.query('rollback');
 
   // Re-running the seed adds nothing.

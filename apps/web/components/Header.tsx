@@ -8,10 +8,10 @@ const STAFF_NAV = [
   { href: '/', label: 'Dashboard' },
   { href: '/employees', label: 'Employees' },
   { href: '/departments', label: 'Departments' },
-  { href: '/grades', label: 'Pay grades' },
   { href: '/payroll', label: 'Payroll' },
   { href: '/leave', label: 'Leave' },
   { href: '/settings', label: 'Settings' },
+  { href: '/lists', label: 'Lists & Codes' },
 ];
 
 // Nav items by role. Employees only ever see their own data (portal).

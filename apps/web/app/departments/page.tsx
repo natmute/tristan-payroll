@@ -113,7 +113,7 @@ export default async function DepartmentsPage({ searchParams }: { searchParams: 
         title="Departments"
         subtitle="Each department pays its own salaries. Staff of any category can work in any department. The pay cycle belongs to the category."
         actions={admin && (
-          <Link href="/departments/new" className="rounded bg-primary-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-primary-700">
+          <Link href="/lists/departments#add" className="rounded bg-primary-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-primary-700">
             Add department
           </Link>
         )}
@@ -173,7 +173,7 @@ export default async function DepartmentsPage({ searchParams }: { searchParams: 
                     <p className="text-xs text-slate-500">active employees</p>
                     <div className="mt-3 flex gap-4 text-sm">
                       <Link href={`/employees?dept=${d.id}`} className="text-primary-700 hover:underline">View employees</Link>
-                      {admin && <Link href={`/departments/${d.id}/edit`} className="text-primary-700 hover:underline">Edit</Link>}
+                      {admin && <Link href={`/lists/departments/${d.id}`} className="text-primary-700 hover:underline">Edit in Lists &amp; Codes</Link>}
                     </div>
                   </Card>
                 ))}
