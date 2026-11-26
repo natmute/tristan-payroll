@@ -58,7 +58,9 @@ The rules, conventions and open questions live in `CLAUDE.md`. This file records
 - Known: the browser tests sometimes log a React hydration warning (#418) on payroll run pages, only on the production
   build and only during a sequence of actions (create, submit, approve, finalise). Never on plain reloads (52 tries) and
   never on the dev server, even for the identical flow. Functionality is unaffected. Investigate.
-- There are no demo payroll runs in the database (the October runs from `db:history` are gone). Create runs from the New payroll run screen.
+- Demo database: one finalised run, Government 16 Nov 2026 (S/V 13, 19 payslips, gross £8,239.58, net £4,173.99), made by
+  walking the demo script on 26 Nov 2026. A finalised run is locked, so the next Government run to create is 14 Dec 2026.
+  `npm run db:reset` returns to the bare seed (no runs).
 
 Supabase project region is eu-west-1 (Ireland). Hosting must be UK/EU. See the data-residency question below.
 

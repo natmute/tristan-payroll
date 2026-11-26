@@ -56,7 +56,7 @@ export default async function ListPage({ params }: { params: Promise<{ list: str
                 <tr key={r.id} className={r.active ? '' : 'bg-slate-50 text-slate-500'}>
                   {showCode && <Td className="font-medium">{String(r.code)}</Td>}
                   {columns.map((f, i) => (
-                    <Td key={f.name} right={f.kind === 'int'} className={i === 0 && !showCode ? 'font-medium' : ''}>{showValue(f, r[f.name])}</Td>
+                    <Td key={f.name} right={f.kind === 'int'} className={`${i === 0 && !showCode ? 'font-medium' : ''} ${f.name.endsWith('code') ? 'whitespace-nowrap' : ''}`}>{showValue(f, r[f.name])}</Td>
                   ))}
                   {showKind && (
                     <Td>
