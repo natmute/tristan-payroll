@@ -77,8 +77,9 @@ export function PayslipPdf({ data }: { data: PayslipData }) {
 
         <Text style={s.heading}>Year to date, tax year {data.ytd.taxYear}{data.draft ? ' (finalised payslips plus this one)' : ''}</Text>
         <Line label="Total pay" amount={data.ytd.totals.gross} />
-        <Line label="Income tax" amount={data.ytd.totals.tax} />
-        <Line label="Pension (employee)" amount={data.ytd.totals.pension} />
+        {/* Like the lines above, £0.00 rows are hidden; the totals always show. */}
+        {data.ytd.totals.tax !== 0 && <Line label="Income tax" amount={data.ytd.totals.tax} />}
+        {data.ytd.totals.pension !== 0 && <Line label="Pension (employee)" amount={data.ytd.totals.pension} />}
         <Line label="Net pay" amount={data.ytd.totals.net} />
 
         <Text style={s.heading}>Leave{data.leave ? `, as at ${ukDate(data.leave.asOf)}` : ''}</Text>

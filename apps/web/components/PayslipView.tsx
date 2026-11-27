@@ -73,8 +73,9 @@ export function PayslipView({ p }: { p: PayslipData }) {
         </caption>
         <tbody className="divide-y divide-slate-100">
           <tr><Td>Total pay</Td><Td right>{gbp(p.ytd.totals.gross)}</Td></tr>
-          <tr><Td>Income tax</Td><Td right>{gbp(p.ytd.totals.tax)}</Td></tr>
-          <tr><Td>Pension (employee)</Td><Td right>{gbp(p.ytd.totals.pension)}</Td></tr>
+          {/* Like the lines above, £0.00 rows are hidden; the totals always show. */}
+          {p.ytd.totals.tax !== 0 && <tr><Td>Income tax</Td><Td right>{gbp(p.ytd.totals.tax)}</Td></tr>}
+          {p.ytd.totals.pension !== 0 && <tr><Td>Pension (employee)</Td><Td right>{gbp(p.ytd.totals.pension)}</Td></tr>}
           <tr><Td>Net pay</Td><Td right>{gbp(p.ytd.totals.net)}</Td></tr>
         </tbody>
       </table>
