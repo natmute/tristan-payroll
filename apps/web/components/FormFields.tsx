@@ -1,3 +1,5 @@
+import { NumberInput } from './NumberInput';
+
 const inputCls =
   'w-full rounded border border-slate-300 bg-white px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 read-only:bg-slate-100';
 
@@ -16,17 +18,20 @@ function Wrap({ label, id, required, hint, children }: { label: string; id: stri
 }
 
 export function TextField({
-  label, name, id = name, defaultValue, required, type = 'text', hint, readOnly, placeholder, inputMode,
+  label, name, id = name, defaultValue, required, type = 'text', hint, readOnly, placeholder, inputMode, numeric,
 }: {
   label: string; name: string; id?: string; defaultValue?: string | null; required?: boolean; type?: string;
   hint?: string; readOnly?: boolean; placeholder?: string; inputMode?: 'decimal' | 'text';
+  /** Numbers only (hours): other characters are dropped as they are typed. */
+  numeric?: boolean;
 }) {
+  const common = {
+    id, name, defaultValue: defaultValue ?? '', required, readOnly, placeholder,
+    'aria-describedby': hint ? `${id}-hint` : undefined, className: inputCls,
+  };
   return (
     <Wrap label={label} id={id} required={required} hint={hint}>
-      <input
-        id={id} name={name} type={type} defaultValue={defaultValue ?? ''} required={required} readOnly={readOnly}
-        placeholder={placeholder} inputMode={inputMode} aria-describedby={hint ? `${id}-hint` : undefined} className={inputCls}
-      />
+      {numeric ? <NumberInput {...common} /> : <input {...common} type={type} inputMode={inputMode} />}
     </Wrap>
   );
 }

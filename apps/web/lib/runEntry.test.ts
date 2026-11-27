@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { applyEnteredEarnings, hoursForRun, keepEditedEarnings, parseHours, type StoredInputs } from './runEntry';
+import { applyEnteredEarnings, cleanNumber, hoursForRun, keepEditedEarnings, parseHours, type StoredInputs } from './runEntry';
 
 const standing = [
   { key: 'salary', label: 'Salary', amount: 27186 },
@@ -60,5 +60,16 @@ describe('hours', () => {
     expect(parseHours('abc')).toHaveProperty('error');
     expect(parseHours('1600')).toHaveProperty('error');
     expect(parseHours('12', 10)).toHaveProperty('error');
+  });
+});
+
+describe('cleanNumber (hours boxes, as typed)', () => {
+  it('keeps digits and one decimal point with up to 2 decimals', () => {
+    expect(cleanNumber('37.5')).toBe('37.5');
+    expect(cleanNumber('16a0')).toBe('160');
+    expect(cleanNumber('abc')).toBe('');
+    expect(cleanNumber('-12')).toBe('12');
+    expect(cleanNumber('1.2.3')).toBe('1.23');
+    expect(cleanNumber('7.555')).toBe('7.55');
   });
 });

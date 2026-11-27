@@ -5,6 +5,7 @@ import { CATEGORY_LABELS, gbp, ukDate } from '@/lib/format';
 import { loadRun, loadRunEmployees, runSettings } from '@/lib/payroll';
 import { StaffOnly } from '@/components/StaffOnly';
 import { ActionForm } from '@/components/ActionForm';
+import { NumberInput } from '@/components/NumberInput';
 import { Card, Chip, ErrorBox, PageTitle, Td, Th } from '@/components/ui';
 import { saveEntry } from '../../actions';
 
@@ -113,7 +114,7 @@ export default async function EntryPage({ params }: { params: Promise<{ id: stri
                       {h.locked ? (
                         <span title="Locked on the employee record">{h.hours ?? '-'} <Chip tone="blue">Locked</Chip></span>
                       ) : (
-                        <input type="text" inputMode="decimal" name={`hours_${l.id}`} id={`hours_${l.id}`} aria-label={`${name}: hours worked`}
+                        <NumberInput name={`hours_${l.id}`} id={`hours_${l.id}`} aria-label={`${name}: hours worked`}
                           defaultValue={l.inputs.hoursWorked ?? ''} placeholder={h.hours !== null ? String(h.hours) : ''} disabled={!editable} className={box.replace('w-24', 'w-20')} />
                       )}
                     </Td>
@@ -121,7 +122,7 @@ export default async function EntryPage({ params }: { params: Promise<{ id: stri
                       const v = otHours(l, k.kind);
                       return (
                         <Td key={k.kind} right>
-                          <input type="text" inputMode="decimal" name={`ot_${l.id}_${k.kind}`} aria-label={`${name}: ${k.label} overtime hours`}
+                          <NumberInput name={`ot_${l.id}_${k.kind}`} aria-label={`${name}: ${k.label} overtime hours`}
                             defaultValue={v > 0 ? String(v) : ''} disabled={!editable} className={box.replace('w-24', 'w-20')} />
                         </Td>
                       );

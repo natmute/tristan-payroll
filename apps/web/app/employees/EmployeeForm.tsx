@@ -75,7 +75,7 @@ export function EmployeeForm({
 
       <h2 className="mb-1 mt-6 font-semibold text-primary-900">Working hours</h2>
       <div className="grid gap-4 sm:grid-cols-2">
-        <TextField label="Working hours per pay period" name="working_hours_per_period" inputMode="decimal"
+        <TextField label="Working hours per pay period" name="working_hours_per_period" numeric
           defaultValue={initial?.working_hours_per_period === null || initial?.working_hours_per_period === undefined ? '' : String(Number(initial.working_hours_per_period))}
           placeholder="160" hint="Information only: hours do not change pay while overtime is a fixed amount." />
         <div className="pt-6">

@@ -40,6 +40,13 @@ export function hoursForRun(locked: boolean, setHours: number | null, previous: 
 export const MAX_HOURS_PER_PERIOD = 744; // 31 days x 24 hours: a typing-mistake guard, not a payroll rule
 
 /** Hours such as "160", "37.5" or "37.25". Blank means not entered (null). Returns a message on a bad value. */
+/** What an hours box keeps as it is typed: digits and one decimal point, at most 2 decimals. */
+export function cleanNumber(raw: string): string {
+  const digitsAndDots = raw.replace(/[^\d.]/g, '');
+  const [whole, ...rest] = digitsAndDots.split('.');
+  return rest.length === 0 ? whole : `${whole}.${rest.join('').slice(0, 2)}`;
+}
+
 export function parseHours(raw: string, max = MAX_HOURS_PER_PERIOD): { value: number | null } | { error: string } {
   const t = raw.trim();
   if (t === '') return { value: null };
