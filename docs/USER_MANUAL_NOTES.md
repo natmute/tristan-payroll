@@ -20,7 +20,7 @@ Opens first for staff. Both the Administrator and the Payroll officer see **Tota
 Each department pays its own salaries, so the figures are broken down by department.
 
 - **Choosing the runs.** At the top there is one dropdown per category (Government run, Expatriate run, Contractor run).
-  Each starts at that category's latest run. Pick another run, or "None (leave out)", then press **Show totals**.
+  Each starts at that category's latest run. Pick another run, or "None (leave out)", and the totals update straight away. A greyed-out dropdown ("No runs yet") means that category has no payroll runs.
   Each option shows the pay date, the Salary Voucher number and the status (Draft, In review, Approved, Finalised).
   Draft and in-review figures can still change; finalised figures cannot.
 - **Key figures** (tiles): employees paid, gross payroll, total deductions, net payroll, tax collected and pending
@@ -59,7 +59,7 @@ dates, and leave. There are no employee numbers.
    number are filled in. Check them and press Create draft run. If the voucher number works out above 13, only an
    Administrator can set it.
 2. **Earnings and hours for this run**: change any of the four earnings for this run only, and enter hours for
-   employees whose hours are not locked. Save.
+   employees whose hours are not locked (numbers only, such as 160 or 37.5; letters cannot be typed). Save.
 3. **Review**: pre-run checks (blocking errors must be fixed), comparison with the previous run, every payslip line.
    Submit for approval.
 4. **Approve** and **Finalise** (Administrator). A finalised run can no longer be changed.

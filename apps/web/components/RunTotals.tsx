@@ -6,6 +6,7 @@ import { CATEGORY_LABELS, amount, deptLabel, ukDate } from '@/lib/format';
 import { NONE, columnAmount, selectionQuery, type TotalsColumn } from '@/lib/totals';
 import type { RunOption, RunTotalsData } from '@/lib/runTotals';
 import { Chip, EmptyState } from './ui';
+import { AutoSubmitSelect } from './AutoSubmitSelect';
 
 // Totals by department (change request section 9). Shown on both dashboards and the Departments page.
 // Display only: every number comes from loadRunTotals, which takes it from the engine.
@@ -48,21 +49,25 @@ export function RunPicker({ data, keep = {} }: { data: RunTotalsData; keep?: Rec
                   <option>No runs yet</option>
                 </select>
               ) : (
-                <select id={id} name={c} defaultValue={data.selected[c]?.id ?? NONE}
+                <AutoSubmitSelect id={id} name={c} defaultValue={data.selected[c]?.id ?? NONE}
                   className="mt-1 w-full rounded border border-slate-300 bg-white px-2 py-1.5 text-sm">
                   {own.map((r) => <option key={r.id} value={r.id}>{runLabel(r, data.departments)}</option>)}
                   <option value={NONE}>None (leave out)</option>
-                </select>
+                </AutoSubmitSelect>
               )}
             </div>
           );
         })}
-        <button type="submit" className="rounded bg-primary-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-primary-700">
-          Show totals
-        </button>
+        {/* The dropdowns update the totals as soon as a run is chosen; the button is only needed without JavaScript. */}
+        <noscript>
+          <button type="submit" className="rounded bg-primary-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-primary-700">
+            Show totals
+          </button>
+        </noscript>
       </div>
       <p className="mt-2 text-xs text-slate-600">
-        Each run starts at the latest one for its category. Draft and in-review runs can still change; finalised runs cannot.
+        Each dropdown starts at the latest run for its category; choose another run and the totals update straight away.
+        A greyed-out dropdown means that category has no payroll runs yet. Draft and in-review runs can still change; finalised runs cannot.
       </p>
     </form>
   );
