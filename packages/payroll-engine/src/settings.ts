@@ -90,8 +90,11 @@ export interface PayrollSettings {
      * TODO(client): the sample sheet shows S/V 9 on 16 Nov 2026, which fits a 6 April start ("04-06"), not December.
      */
     yearStart: string;
-    /** Highest voucher number. A computed number above it must be set by hand by an administrator. */
-    max: number;
+    /**
+     * Highest voucher number, per category. A computed number above it must be set by hand by an administrator.
+     * Government is paid every 4 weeks (13 a year); Expatriate and Contractor monthly (12 a year), decided 27 Nov 2026.
+     */
+    max: Record<Category, number>;
   };
 }
 
@@ -110,7 +113,7 @@ export interface LeaveSettings {
 }
 
 // Expatriate and Contractor start with the same rules. They are separate so they can differ later.
-// TODO(client): do Expatriate and Contractor differ (pension, fees, voucher range 1 to 12 or 1 to 13)?
+// TODO(client): do Expatriate and Contractor differ (pension, fees)?
 const monthlyRules = (): CategoryRules => ({
   // TODO(client): monthly hours assumed 4.33 weeks x 40. Only used when overtimeMode = 'hours'.
   standardHoursPerPeriod: 173,
@@ -124,7 +127,7 @@ const monthlyRules = (): CategoryRules => ({
     // TODO(client): who pays Heating Gas? Auto for Expatriate and Contractor; Government staff may have it as a recurring deduction.
     { code: 'heating_gas', label: 'Heating Gas', amount: 4000, enabled: true, exemptable: false },
   ],
-  // TODO(client): 1 to 12 or 1 to 13 for monthly staff? Month position in the voucher year for now.
+  // The month's position in the voucher year, 1 to 12 (salaryVoucher.max).
   voucher: { basis: 'month' },
 });
 
@@ -160,8 +163,16 @@ export const defaultSettings: PayrollSettings = {
   netChangeWarningBps: 1000,
   leave: { sickDays: 25, yearStart: '12-01', carryForwardCapDays: null, proRataFirstYear: false },
   taxYearStartMonth: 12,
-  salaryVoucher: { yearStart: '12-01', max: 13 },
+  salaryVoucher: { yearStart: '12-01', max: { government: 13, expatriate: 12, contractor: 12 } },
 };
+
+/** Before 27 Nov 2026 the voucher maximum was one number for every category: it stays for Government, monthly staff get 12. */
+function voucherWithDefaults(saved: { yearStart?: string; max?: number | Partial<Record<Category, number>> } | undefined): PayrollSettings['salaryVoucher'] {
+  const max = { ...defaultSettings.salaryVoucher.max };
+  if (typeof saved?.max === 'number') max.government = saved.max;
+  else if (saved?.max) Object.assign(max, saved.max);
+  return { yearStart: saved?.yearStart ?? defaultSettings.salaryVoucher.yearStart, max };
+}
 
 /**
  * Older saved settings may lack newer fields or use older names. Fill the gaps from the defaults,
@@ -186,7 +197,7 @@ export function withDefaults(saved: Partial<PayrollSettings>): PayrollSettings {
     ...(rest as Partial<PayrollSettings>),
     categories,
     leave,
-    salaryVoucher: { ...defaultSettings.salaryVoucher, ...(savedVoucher ?? {}) },
+    salaryVoucher: voucherWithDefaults(savedVoucher),
   };
   // Renamed on 24 Nov 2026: deductionsApplyToOvertime became deductionsApplyToAllEarnings.
   if (saved.deductionsApplyToAllEarnings === undefined && typeof oldApplyToOvertime === 'boolean') {

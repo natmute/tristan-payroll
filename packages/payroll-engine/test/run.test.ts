@@ -99,7 +99,7 @@ describe('buildRun', () => {
 
 describe('checkRun', () => {
   const voucher = (selected: number | null, payDate = '2026-11-16') =>
-    ({ selected, computed: salaryVoucherFor(payDate, defaultSettings), max: defaultSettings.salaryVoucher.max });
+    ({ selected, computed: salaryVoucherFor(payDate, defaultSettings), max: defaultSettings.salaryVoucher.max.government });
 
   it('blocks a missing salary and negative net pay', () => {
     const lines = buildRun(

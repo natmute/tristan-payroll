@@ -34,9 +34,9 @@ Who pays Heating Gas?
 **5. Expatriate and Contractor staff**
 a) Do the rules for Expatriate and Contractor staff differ in any way?
 b) Do they pay pension?
-c) Does their Salary Voucher number run 1 to 12 or 1 to 13?
-- Now: both follow the same rules, kept separately so they can differ later. No pension. Voucher number is the month's
-  position in the tax year (December = 1 to November = 12), and can be changed on each run.
+- Now: both follow the same rules, kept separately so they can differ later. No pension.
+- Settled: their Salary Voucher number runs 1 to 12, the month's position in the tax year (December = 1 to
+  November = 12), and can be changed on each run.
 - Where: Tax & Deduction Settings, per category.
 
 **6. Overtime**

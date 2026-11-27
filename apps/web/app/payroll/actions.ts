@@ -54,7 +54,7 @@ async function readVoucher(fd: FormData, payDate: string, category: Category, se
   const raw = text(fd, 'salary_voucher');
   if (!raw) return null;
   const n = Number(raw);
-  const max = settings.salaryVoucher.max;
+  const max = settings.salaryVoucher.max[category];
   if (!/^\d{1,2}$/.test(raw) || n < 1 || n > max) throw new FormError(`The Salary Voucher number must be 1 to ${max}.`);
   const computed = salaryVoucherFor(payDate, settings, category);
   if (computed.aboveMax && (await currentRole()) !== 'admin') {

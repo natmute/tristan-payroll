@@ -56,8 +56,8 @@ dates, and leave. There are no employee numbers.
 ## Payroll
 
 1. **New payroll run** (Payroll officer or Administrator): choose the category; the pay date, period and Salary Voucher
-   number are filled in. Check them and press Create draft run. If the voucher number works out above 13, only an
-   Administrator can set it.
+   number are filled in. Check them and press Create draft run. Voucher numbers run 1 to 13 for Government and 1 to 12 for
+   Expatriate and Contractor. If the number works out above that, only an Administrator can set it.
 2. **Earnings and hours for this run**: change any of the four earnings for this run only, and enter hours for
    employees whose hours are not locked (numbers only, such as 160 or 37.5; letters cannot be typed). Save.
 3. **Review**: pre-run checks (blocking errors must be fixed), comparison with the previous run, every payslip line.
@@ -82,7 +82,7 @@ view only. No requests or approvals.
 
 ## Settings (Tax & Deduction Settings)
 
-Rates, fixed fees, overtime, leave and voucher settings. Each change is a new version with an effective date and a
+Rates, fixed fees, overtime, leave and voucher settings (including the highest voucher number per category: 13, 12, 12). Each change is a new version with an effective date and a
 reason; a run uses the version in force on its pay date. Administrators edit; Payroll officers view.
 
 ## Lists & Codes

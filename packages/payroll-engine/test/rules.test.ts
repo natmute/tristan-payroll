@@ -181,4 +181,8 @@ describe('withDefaults', () => {
   it('keeps saved values', () => {
     expect(withDefaults({ ...defaultSettings, transferCommissionBps: 500 }).transferCommissionBps).toBe(500);
   });
+  it('an older single Salary Voucher maximum stays for Government; monthly staff get 12', () => {
+    const old = { ...structuredClone(defaultSettings), salaryVoucher: { yearStart: '04-06', max: 13 } } as unknown as PayrollSettings;
+    expect(withDefaults(old).salaryVoucher).toEqual({ yearStart: '04-06', max: { government: 13, expatriate: 12, contractor: 12 } });
+  });
 });

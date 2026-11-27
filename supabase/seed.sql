@@ -161,7 +161,7 @@ select date '2020-01-01', 'Initial settings', 'Setup', '{
   "netChangeWarningBps": 1000,
   "leave": {"sickDays":25,"yearStart":"12-01","carryForwardCapDays":null,"proRataFirstYear":false},
   "taxYearStartMonth": 12,
-  "salaryVoucher": {"yearStart":"12-01","max":13}
+  "salaryVoucher": {"yearStart":"12-01","max":{"government":13,"expatriate":12,"contractor":12}}
 }'::jsonb
 where not exists (select 1 from settings_versions);
 

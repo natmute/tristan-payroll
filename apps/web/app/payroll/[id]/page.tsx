@@ -270,7 +270,7 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
             <li>Part periods: by {settings.proRataBasis === 'calendar_days' ? 'calendar' : 'working'} days</li>
             <li>Percentage deductions apply to: {settings.deductionsApplyToAllEarnings ? 'all earnings' : 'some earnings only'}</li>
             <li>Transfer commission: {pct(settings.transferCommissionBps)}</li>
-            <li>Salary Voucher: 1 to {settings.salaryVoucher.max}</li>
+            <li>Salary Voucher: 1 to {settings.salaryVoucher.max[run.category]}</li>
           </ul>
         </details>
       </section>

@@ -52,7 +52,7 @@ export default async function NewRunPage({
   if (periodStart && periodEnd) {
     try {
       const settings = await loadSettings(payDate);
-      max = settings.salaryVoucher.max;
+      max = settings.salaryVoucher.max[category];
       voucher = salaryVoucherFor(payDate, settings, category);
       const { employees } = await loadRunEmployees({ category, departmentId: sp.dept || null, period: { start: periodStart, end: periodEnd } });
       count = buildRun(employees, { start: periodStart, end: periodEnd }, settings).length;

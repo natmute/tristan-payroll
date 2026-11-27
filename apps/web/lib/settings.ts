@@ -67,7 +67,11 @@ export function applyForm(base: PayrollSettings, fd: FormData): PayrollSettings 
   next.netChangeWarningBps = scaled(text(fd, 'netChangeWarning'), 100, 'Net pay change warning', 100_000);
   next.salaryVoucher = {
     yearStart: monthDay(text(fd, 'voucher_year_start'), 'Salary Voucher year start'),
-    max: whole(text(fd, 'voucher_max'), 'Highest Salary Voucher number', 1, 99),
+    max: {
+      government: whole(text(fd, 'voucher_max_government'), 'Highest Salary Voucher number (Government)', 1, 13),
+      expatriate: whole(text(fd, 'voucher_max_expatriate'), 'Highest Salary Voucher number (Expatriate)', 1, 13),
+      contractor: whole(text(fd, 'voucher_max_contractor'), 'Highest Salary Voucher number (Contractor)', 1, 13),
+    },
   };
   const cap = text(fd, 'leave_cap');
   next.leave = {
@@ -118,7 +122,9 @@ export function describeChanges(before: PayrollSettings, after: PayrollSettings)
   if (before.transferCommissionBps !== after.transferCommissionBps) out.push(`Transfer commission ${pct(before.transferCommissionBps)} to ${pct(after.transferCommissionBps)}`);
   if (before.netChangeWarningBps !== after.netChangeWarningBps) out.push(`Net pay change warning ${pct(before.netChangeWarningBps)} to ${pct(after.netChangeWarningBps)}`);
   if (before.salaryVoucher.yearStart !== after.salaryVoucher.yearStart) out.push(`Salary Voucher year starts ${before.salaryVoucher.yearStart} to ${after.salaryVoucher.yearStart}`);
-  if (before.salaryVoucher.max !== after.salaryVoucher.max) out.push(`Highest Salary Voucher number ${before.salaryVoucher.max} to ${after.salaryVoucher.max}`);
+  for (const c of CATEGORIES) {
+    if (before.salaryVoucher.max[c] !== after.salaryVoucher.max[c]) out.push(`Highest Salary Voucher number (${CATEGORY_LABELS[c]}) ${before.salaryVoucher.max[c]} to ${after.salaryVoucher.max[c]}`);
+  }
   if (before.leave.sickDays !== after.leave.sickDays) out.push(`Sick leave days ${before.leave.sickDays} to ${after.leave.sickDays}`);
   if (before.leave.yearStart !== after.leave.yearStart) out.push(`Leave year starts ${before.leave.yearStart} to ${after.leave.yearStart}`);
   if (before.leave.carryForwardCapDays !== after.leave.carryForwardCapDays) out.push(`Most annual leave carried forward ${before.leave.carryForwardCapDays ?? 'no cap'} to ${after.leave.carryForwardCapDays ?? 'no cap'}`);

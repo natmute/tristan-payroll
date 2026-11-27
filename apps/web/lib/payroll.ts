@@ -60,7 +60,7 @@ export function voucherCheck(run: Pick<RunRow, 'pay_date' | 'category' | 'salary
   return {
     selected: run.salary_voucher,
     computed: salaryVoucherFor(run.pay_date, settings, run.category),
-    max: settings.salaryVoucher.max,
+    max: settings.salaryVoucher.max[run.category],
   };
 }
 

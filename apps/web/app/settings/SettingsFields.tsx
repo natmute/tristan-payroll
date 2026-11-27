@@ -1,5 +1,5 @@
 import type { Category, PayrollSettings } from '@tristan/payroll-engine';
-import { formatPounds } from '@tristan/payroll-engine';
+import { CATEGORIES, formatPounds } from '@tristan/payroll-engine';
 import { CATEGORY_LABELS } from '@/lib/format';
 import { pct } from '@/lib/payroll';
 import { Card, Chip } from '@/components/ui';
@@ -147,8 +147,16 @@ export function SettingsFields({ s }: { s: PayrollSettings }) {
           <div className="flex flex-wrap items-center gap-3">
             <span className="w-72">Salary Voucher year starts on (MM-DD)</span>
             <Num name="voucher_year_start" label="Salary Voucher year start" value={s.salaryVoucher.yearStart} />
-            <span>numbers run 1 to</span>
-            <Num name="voucher_max" label="Highest Salary Voucher number" value={String(s.salaryVoucher.max)} />
+            <Confirm />
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="w-72">Salary Voucher numbers run 1 to</span>
+            {CATEGORIES.map((c) => (
+              <span key={c} className="flex items-center gap-1">
+                <Num name={`voucher_max_${c}`} label={`Highest Salary Voucher number (${CATEGORY_LABELS[c]})`} value={String(s.salaryVoucher.max[c])} />
+                <span className="text-xs text-slate-500">{CATEGORY_LABELS[c]}</span>
+              </span>
+            ))}
             <Confirm />
           </div>
           <p className="text-xs text-slate-500">Rounding is to the nearest penny, half up. Recurring deductions larger than net pay are capped and the rest carries forward.</p>
