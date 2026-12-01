@@ -1,6 +1,7 @@
 # Open questions for the Government of Tristan da Cunha
 
-Payroll system, change request of 24 November 2026. Updated 26 November 2026.
+Payroll system, change request of 24 November 2026. Updated 1 December 2026, after your answers of 1 December (kept word for word in
+CLIENT_ANSWERS_2026-12-01.md).
 
 Each question below is something the change request or the sample salary sheet leaves open. Until we hear back, the
 system uses the safe default described under **Now**. Every default can be changed later without rebuilding anything:
@@ -8,60 +9,76 @@ most are a setting on the Tax & Deduction Settings page or an entry in Lists & C
 
 A short answer to each question is enough. Where a question has several parts, please answer each part.
 
-## From the change request (section 13)
+## Answered on 1 December 2026
 
-**1. Leave reason codes**
-Please send the codes for each leave reason.
-- Now: two reasons, "Annual leave" and "Sick leave", with no code.
-- Where: Lists & Codes > Leave reasons.
+Thank you for these. How we read each answer is below; please tell us if we have misread any of them.
 
-**2. Leave in Lieu**
-Is Leave in Lieu a number of days, or a payment in pounds?
-- Now: a number of days that an administrator enters on the employee's leave balance. It does not change pay.
+- **Leave reason codes (1).** No codes: leave is charged to the department's salary code. Leave reasons stay without a code.
+- **Leave tiers (11a, 11b).** New Recruit moves to Standard (21 days) after 5 years of service. Deputies and assistants
+  get 25 days, like heads of department.
+- **Carried-forward leave (11c, 11d).** Capped at 120 days. The leave year runs 1 April to 31 March.
+- **Heating Gas (4).** Expatriate and Contractor staff only; not for Government staff.
+- **Expatriate and Contractor (5b).** They do not pay pension.
+- **Overtime (6).** Hours × 1.5 on weekdays and Saturdays, × 2 on Sundays and public holidays. Normal hours per 4 weeks:
+  138 for most departments, 120 for Education, 160 for PWD General, Electrical & Plumbing, Agriculture and
+  Mechanical; cleaners vary (24 to 82) by the department they clean.
+- **Earnings (7).** Offloading is paid at £3.41 an hour. £49.74 is normally a call-out allowance. All earnings attract
+  tax, pension, community service and medical tax, except for staff who have reached retirement age, who pay pension only.
+- **Codes (8, 9).** Responsibility Allowance uses the department's salary code (6003-1 to 6003-31). Overtime uses
+  6004-1 to 6004-31 by department. Offloading is always 6005-1 (Administration & Finance). 6003-1 is Government
+  salaries, 6800-1 Cleaners' salaries, 6000-13 Technical Cooperation (Expatriates and Contractors) and 6000-15 Expat
+  Child Safeguarding.
+- **Deductions larger than pay (12).** Rare. We keep the current approach: stop at net pay and carry the rest forward.
+- **Email (13).** Payslips are sent from finance@tdc-gov.com.
+- **Pay grades (15).** Labels only.
+- **Starters and leavers (old 19).** Working days, leaving out weekends and public holidays.
+- **Year-to-date figures (old 27).** Wanted on payslips.
+- **Grand totals (14b).** Two separate totals: Government Salaries (code 6003) and Technical Cooperation Salaries
+  (code 6000).
+
+## Follow-up questions from your answers
+
+**A. Retirement age.** What is the retirement age? Is it the same for everyone? We do not hold dates of birth at the
+moment. Would you rather we record a date of birth, or keep a "reached retirement age" tick on the employee record?
+(The sample sheet's employee who pays pension only looks like this case.) Do retired staff pay the £2.00 Disaster Fund?
+(The sample sheet shows they do not.)
+
+**B. Call-out allowance (£49.74).** Is this a fifth earning, separate from the Responsibility Allowance? Is it a fixed
+£49.74 each pay period, or paid per call-out? What is its accounting code?
+
+**C. Responsibility Allowance.** If £49.74 is the call-out allowance, how is the Responsibility Allowance worked out?
+Is it a fixed amount per employee?
+
+**D. Offloading.** Are offloading hours typed in for each pay run? Is £3.41 the same for everyone?
+
+**E. Overtime hourly rate.** Is the hourly rate the salary for the 4 weeks divided by the department's normal hours
+(for example £454.02 ÷ 138)? What are the normal hours for monthly-paid Expatriate and Contractor staff, if they get
+overtime at all?
+
+**F. Cleaners.** Cleaners' normal hours depend on the department they clean, and their salary code is 6800-1. Is a
+cleaner recorded under the department they clean, or under Administration & Finance? Do their salaries go to 6800-1
+whatever their department?
+
+**G. Leave in Lieu.** You answered "Hours/days". Should we record it in hours, in days, or either? If in hours, how many
+hours make a day?
+
+**H. Leave year and tax year.** The leave year runs April to March, but the tax year runs December to November.
+Please confirm both.
+
+**I. Expat Child Safeguarding (6000-15).** Which staff does this code apply to?
+
+**J. Community Development Fee.** We still need its accounting code, and whether it is the same as Community Service
+(4101-1).
+
+**K. Email service.** Which email service hosts finance@tdc-gov.com (for example Microsoft 365 or Google Workspace)?
+We need it to connect the sending.
+
+## Still open from the change request
 
 **3. Pension exemption for departments 13, 14, 15 and 18**
 Does the exemption cover only the employer's 7.5%, or the employee's 7.5% as well?
 - Now: the employer's share is not paid for these four departments; the employee's share is still deducted.
 - Where: Lists & Codes > Departments ("Exempt from employer pension").
-
-**4. Heating Gas (£40)**
-Who pays Heating Gas?
-- Now: taken automatically from Expatriate and Contractor staff. Government staff can be given it as a recurring
-  deduction on their record.
-- Where: Tax & Deduction Settings (the amount, and on or off, for Expatriate and Contractor); a Government
-  employee's record (as a recurring deduction).
-
-**5. Expatriate and Contractor staff**
-a) Do the rules for Expatriate and Contractor staff differ in any way?
-b) Do they pay pension?
-- Now: both follow the same rules, kept separately so they can differ later. No pension.
-- Settled: their Salary Voucher number runs 1 to 12, the month's position in the tax year (December = 1 to
-  November = 12), and can be changed on each run.
-- Where: Tax & Deduction Settings, per category.
-
-**6. Overtime**
-How should overtime be worked out, and what are the normal working hours per day or week?
-- Now: overtime is a fixed amount typed for each employee. Hours can be recorded but do not change pay. The earlier
-  rule (hours × 1.5 on weekdays and Saturdays, × 2 on Sundays and public holidays) is kept and can be switched on.
-- Where: Tax & Deduction Settings ("Overtime").
-
-**7. Earnings**
-a) What is the Offloading Allowance?
-b) Is the old £49.74 allowance one of the four earnings? We have treated it as the Responsibility Allowance.
-c) Which earnings attract tax, pension, community service and medical tax?
-- Now: all four earnings attract the percentage deductions.
-- Where: Tax & Deduction Settings.
-
-**8. Missing accounting codes**
-Please send the codes for: Overtime Allowance, Offloading Allowance, Responsibility Allowance, Leave in Lieu and the
-Community Development Fee. Is the Community Development Fee the same as Community Service (4101-1)?
-- Now: these have no code. The Community Development Fee is kept as its own deduction.
-- Where: Lists & Codes > Earning types / Deduction types.
-
-**9. Administration & Finance salary code**
-The department list gives two salary codes for Administration & Finance (6003-1 and 6800-1). Which is correct?
-- Now: 6003-1, with 6800-1 kept as a second code.
-- Where: Lists & Codes > Departments.
 
 **10. Shared codes**
 Two codes are each used by two deductions: 2503-19 (Disaster Fund and POSB) and 4800-16 (Heating Gas and Island Store).
@@ -69,33 +86,10 @@ There is no department 19. Is this intended?
 - Now: kept exactly as supplied. Codes are allowed to repeat.
 - Where: Lists & Codes > Deduction types.
 
-**11. Leave tiers and carried-forward leave**
-a) Should someone move from New Recruit (15 days) to Standard (21 days) automatically after 5 years?
-b) Do deputies and assistants count as HOD (25 days)?
-c) Is there a limit on how much unused annual leave carries into the next year?
-d) Does the leave year start on 1 December?
-- Now: the tier is chosen by hand for each employee; no automatic move; no limit on carried-forward leave; the leave
-  year starts on 1 December.
-- Where: Lists & Codes > Leave tiers; Tax & Deduction Settings ("Leave").
+**14a. Totals period.** Should department totals be per pay run, or per calendar month? Now: per pay run.
 
-**12. Deductions larger than pay**
-If an employee's recurring deductions add up to more than their net pay, what should happen?
-- Now: deductions stop at net pay (net pay is never below £0.00) and the rest is carried forward to the next run.
-
-**13. Email**
-Which email service and sender address should payslips be sent from? These must be registered in the Government's name.
-- Now: sending is switched off. Payslips can be downloaded and handed out.
-
-**14. Totals by department**
-a) Should department totals be per pay run, or per calendar month?
-b) Do Expatriate and Contractor staff belong inside the Government grand total?
-c) Do you want budget figures per department, to compare with actual pay?
-- Now: totals are per pay run. Expatriate and Contractor are shown in their own sections below the Government total,
-  with one "All staff" total. No budget figures (this would be new work).
-
-**15. Pay grades**
-Is there a salary scale for each pay grade?
-- Now: grades A1 to E11 are labels only; each employee's salary is typed on their record.
+**14c. Budget figures.** Do you want budget figures per department, to compare with actual pay? Now: none (this would
+be new work).
 
 ## Other questions still open
 
@@ -107,9 +101,6 @@ Who will supply these figures? (Moving historical records into the system is out
 **18. Staff who pay pension only.** On the sample sheet, one employee pays pension but no tax, community service, medical
 tax or Disaster Fund. What is the rule? Now: an "exempt" tick on the employee record; the £2.00 Disaster Fund is not
 taken from exempt staff.
-
-**19. Starters and leavers.** Is part-period pay worked out on calendar days or working days, and are public holidays
-left out of working days? Now: calendar days.
 
 **20. Flat fees for part periods.** Do Expatriate and Contractor staff who start part-way through a month pay the full
 Community Development Fee and Heating Gas, or a share? Now: the full amount.
@@ -128,9 +119,6 @@ for that pay date (S/V 9 fits a year starting on 6 April). Which is right? Now: 
 
 **26. Net pay changes.** How big a change in an employee's net pay, compared with the previous run, should be flagged
 for checking? Now: more than 10%.
-
-**27. Year-to-date figures.** Your paper payslip has no year-to-date figures; we added them because the tax year runs
-December to November. Do you want them? Does the pay date decide the tax year? Now: shown, by pay date.
 
 **28. "Sub.Total".** Should the payslip's net pay line say "Sub.Total", as on the paper payslip? Now: "Net pay".
 
