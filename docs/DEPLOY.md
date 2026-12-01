@@ -19,6 +19,7 @@ The database already lives in Supabase and needs nothing more. This covers putti
 | `NEXT_PUBLIC_SUPABASE_URL` | Yes | Supabase > Project Settings > API > Project URL |
 | `SUPABASE_SERVICE_ROLE_KEY` | Yes | Supabase > Project Settings > API > secret / service_role key |
 | `DEMO_ACCESS_CODE` | Yes for any public URL | You choose it. Long and random, for example three unrelated words and a number |
+| `PAYSLIP_EMAIL_FROM` | No | The sender shown on payslip emails: `finance@tdc-gov.com` (sending is still a demo) |
 
 Not needed on Vercel: `DATABASE_URL` (only the one-off setup scripts use it) and the anon/publishable key (the app does not use it).
 
@@ -49,6 +50,9 @@ vercel deploy --prod
 ```
 
 `vercel env add` asks for the value on screen, so the secret never goes into the shell history or a file.
+
+`.vercelignore` at the repo root keeps `.env.local`, `node_modules` and `docs` out of the upload. Run the commands from the
+repo root, not from `apps/web`: the app needs `packages/payroll-engine` too.
 
 ## After it is up: check it
 

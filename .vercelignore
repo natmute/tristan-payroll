@@ -1,0 +1,12 @@
+# Files never uploaded by `vercel deploy` from this folder. Secrets stay in Vercel's environment settings.
+.env
+.env*.local
+**/.env
+**/.env*.local
+node_modules
+**/node_modules
+**/.next
+**/.next-*
+scripts/.build
+# Client documents and notes are not needed to build or run the app.
+docs
