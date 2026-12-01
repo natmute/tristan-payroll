@@ -3,17 +3,22 @@
 // Pure (no database), so the validation is unit-tested in lists.test.ts. Nothing here hard-codes list contents:
 // the rows themselves are seed data in the database.
 
-export const LIST_SLUGS = ['departments', 'deduction-types', 'earning-types', 'pay-grades', 'leave-tiers', 'leave-reasons'] as const;
+export const LIST_SLUGS = [
+  'departments', 'deduction-types', 'earning-types', 'pay-grades', 'leave-tiers', 'leave-reasons', 'public-holidays',
+] as const;
 export type ListSlug = (typeof LIST_SLUGS)[number];
 
 export type Field = {
   name: string;
   label: string;
-  kind: 'text' | 'int' | 'bool' | 'select' | 'letter';
+  /** 'ref': another row of a list (its id), chosen from a dropdown filled from `ref`. 'date': YYYY-MM-DD. */
+  kind: 'text' | 'int' | 'bool' | 'select' | 'letter' | 'ref' | 'date';
   required?: boolean;
   min?: number;
   max?: number;
   options?: { value: string; label: string }[];
+  /** For 'ref': the table the id points at and the column shown in the dropdown. */
+  ref?: { table: string; label: string };
   hint?: string;
   /** Shown in the list table. */
   column?: boolean;
@@ -36,8 +41,10 @@ export type ListDef = {
   readOnly?: string[];
   /** Set on every new row (for example, a new deduction type is always a recurring one). */
   createDefaults?: Row;
-  /** What "in use" counts for this list, shown in the Used by column. */
-  usage: { table: string; column: string; label: string };
+  /** What "in use" counts for this list, shown in the Used by column. None: nothing points at its rows. */
+  usage?: { table: string; column: string; label: string };
+  /** Checks across fields, after each field is read. Returns a message, or null when the row is fine. */
+  check?: (row: Row) => string | null;
   /** What deactivating means for this list. */
   deactivateHint: string;
 };
@@ -56,6 +63,10 @@ export const KIND_LABELS: Record<string, string> = {
   recurring: 'Recurring (picked per employee)',
   auto_and_recurring: 'Calculated, or recurring per employee',
 };
+export const DEPARTMENT_CODES: { value: string; label: string }[] = [
+  { value: 'salary_code', label: 'Department salary code' },
+  { value: 'overtime_code', label: 'Department overtime code' },
+];
 export const COUNTS_AGAINST: { value: string; label: string }[] = [
   { value: 'annual', label: 'Annual leave balance' },
   { value: 'sick', label: 'Sick leave balance' },
@@ -69,10 +80,15 @@ export const LISTS: Record<ListSlug, ListDef> = {
     fields: [
       { name: 'number', label: 'Number', kind: 'int', required: true, min: 1, max: 9999, column: true, hint: 'Any free number. Gaps are fine.' },
       NAME,
-      // TODO(client): Administration & Finance has two salary codes (6003-1 and 6800-1). Which applies? Using 6003-1.
-      { name: 'salary_code', label: 'Salary code', kind: 'text', column: true },
-      { name: 'second_code', label: 'Second salary code', kind: 'text', hint: 'Optional.' },
+      // Client, 1 Dec 2026: 6003-N Government salaries, 6004-N overtime; 6800-1 Cleaners, 6000-13 Technical Cooperation
+      // (Expatriate and Contractor) and 6000-15 Expat Child Safeguarding are kept as the "other salary code".
+      { name: 'salary_code', label: 'Salary code', kind: 'text', column: true, hint: 'Government salaries, for example 6003-12. Responsibility Allowance uses it too.' },
+      { name: 'overtime_code', label: 'Overtime code', kind: 'text', column: true, hint: 'For example 6004-12.' },
+      { name: 'second_code', label: 'Other salary code', kind: 'text',
+        hint: 'Optional. For example 6800-1 Cleaners, 6000-13 Technical Cooperation (Expatriate and Contractor), 6000-15 Expat Child Safeguarding.' },
       { name: 'employer_pension_code', label: 'Employer pension code', kind: 'text', column: true },
+      { name: 'normal_hours_per_period', label: 'Normal hours per 4 weeks', kind: 'int', min: 1, max: 744, column: true,
+        hint: 'For the overtime hourly rate (salary / normal hours). An employee\'s own working hours, such as a cleaner\'s, come first. Blank: the setting in Tax & Deduction Settings.' },
       // TODO(client): does the pension exemption cover the employee share too? Employee pension is still deducted.
       { name: 'employer_pension_exempt', label: 'Exempt from employer pension', kind: 'bool', column: true,
         hint: 'Employee pension is still deducted. Needs client confirmation.' },
@@ -95,13 +111,13 @@ export const LISTS: Record<ListSlug, ListDef> = {
   },
   'earning-types': {
     slug: 'earning-types', table: 'earning_types', title: 'Earning types and codes', singular: 'earning type',
-    intro: 'The earnings typed per employee and per run. Salary posts to its department\'s salary code.',
+    intro: 'The earnings paid to employees. Salary and Responsibility post to the department\'s salary code, Overtime to its overtime code.',
     fields: [
       NAME,
-      // TODO(client): codes for the Overtime, Offloading and Responsibility allowances.
+      // TODO(client): the Call-out Allowance code.
       CODE,
-      { name: 'code_from_department', label: 'Use the department\'s salary code', kind: 'bool', column: true,
-        hint: 'On for Salary: it posts to the salary code of each employee\'s department.' },
+      { name: 'department_code', label: 'Code from the department', kind: 'select', column: true, options: DEPARTMENT_CODES,
+        hint: 'When set, the line posts to that code of each employee\'s department and the Code above is not used.' },
       ORDER,
     ],
     readOnly: ['engine_key'],
@@ -126,21 +142,35 @@ export const LISTS: Record<ListSlug, ListDef> = {
   },
   'leave-tiers': {
     slug: 'leave-tiers', table: 'leave_tiers', title: 'Leave tiers', singular: 'leave tier',
-    // TODO(client): move from New Recruit to Standard automatically after 5 years? Do deputies and assistants count as HOD?
-    intro: 'Annual leave days per year, chosen by hand for each employee.',
-    fields: [NAME, { name: 'annual_days', label: 'Annual leave days', kind: 'int', required: true, min: 0, max: 366, column: true }, ORDER],
+    // Client, 1 Dec 2026: New Recruit moves to Standard after 5 years; deputies and assistants get 25 days like HODs.
+    intro: 'Annual leave days per year, chosen for each employee. A tier can move up automatically after some years of service.',
+    fields: [
+      NAME,
+      { name: 'annual_days', label: 'Annual leave days', kind: 'int', required: true, min: 0, max: 366, column: true },
+      { name: 'promote_after_years', label: 'Moves up after (years of service)', kind: 'int', min: 1, max: 60, column: true,
+        hint: 'Optional. For example 5: New Recruit becomes Standard after 5 years.' },
+      { name: 'promote_to_tier_id', label: 'Moves up to', kind: 'ref', ref: { table: 'leave_tiers', label: 'name' }, column: true,
+        hint: 'The tier whose days apply from the leave year in which the years are completed.' },
+      ORDER,
+    ],
     order: ['display_order', 'name'],
     label: (r) => `${r.name} (${r.annual_days} days)`,
+    check: (r) => {
+      if ((r.promote_after_years == null) !== (r.promote_to_tier_id == null)) {
+        return 'To move a tier up, give both the years of service and the tier it moves up to (or neither).';
+      }
+      return null;
+    },
     usage: { table: 'employees', column: 'leave_tier_id', label: 'Employees' },
     deactivateHint: 'An inactive tier is no longer offered for employees. Employees on it keep it and its days.',
   },
   'leave-reasons': {
     slug: 'leave-reasons', table: 'leave_reasons', title: 'Leave reasons', singular: 'leave reason',
-    // TODO(client): leave reason codes (Paul to send).
     intro: 'The reasons offered when recording leave taken, and the balance each one comes off.',
     fields: [
       NAME,
-      { name: 'code', label: 'Code', kind: 'text', column: true, hint: 'Paul will send the leave reason codes.' },
+      { name: 'code', label: 'Code', kind: 'text', column: true,
+        hint: 'Optional. Annual and sick leave have no code: they fall under the department\'s salary code.' },
       { name: 'counts_against', label: 'Comes off', kind: 'select', required: true, options: COUNTS_AGAINST, column: true },
       ORDER,
     ],
@@ -148,6 +178,18 @@ export const LISTS: Record<ListSlug, ListDef> = {
     label: (r) => String(r.name),
     usage: { table: 'leave_taken', column: 'leave_reason_id', label: 'Leave entries' },
     deactivateHint: 'An inactive reason is no longer offered when recording leave. Leave already recorded keeps it.',
+  },
+  'public-holidays': {
+    slug: 'public-holidays', table: 'public_holidays', title: 'Public holidays', singular: 'public holiday',
+    // TODO(client): the island's own list of public holidays. Three placeholders are seeded.
+    intro: 'Left out of working days when a starter or leaver is paid for part of a period. Overtime on these days is entered as public holiday hours.',
+    fields: [
+      { name: 'holiday_date', label: 'Date', kind: 'date', required: true, column: true, hint: 'Written YYYY-MM-DD, for example 2026-12-25.' },
+      NAME,
+    ],
+    order: ['holiday_date'],
+    label: (r) => `${r.name}, ${r.holiday_date}`,
+    deactivateHint: 'An inactive holiday counts as a working day again in runs set up or recalculated from now on. Finalised runs do not change.',
   },
 };
 
@@ -167,7 +209,7 @@ export function readRow(def: ListDef, get: (name: string) => string, has: (name:
     if (!raw) {
       if (f.required) throw new ListError(`${f.label} is required.`);
       if (f.autoOrder && creating) continue;
-      if (f.kind === 'int') throw new ListError(`${f.label} must be a whole number.`);
+      if (f.kind === 'int' && f.autoOrder) throw new ListError(`${f.label} must be a whole number.`);
       row[f.name] = null;
       continue;
     }
@@ -185,10 +227,21 @@ export function readRow(def: ListDef, get: (name: string) => string, has: (name:
     } else if (f.kind === 'select') {
       if (!f.options?.some((o) => o.value === raw)) throw new ListError(`Choose an option for "${f.label}" from the list.`);
       row[f.name] = raw;
+    } else if (f.kind === 'ref') {
+      // The database checks the row exists (foreign key).
+      if (!/^[0-9a-f-]{36}$/i.test(raw)) throw new ListError(`Choose an option for "${f.label}" from the list.`);
+      row[f.name] = raw;
+    } else if (f.kind === 'date') {
+      const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw);
+      const valid = d && new Date(Date.UTC(+d[1], +d[2] - 1, +d[3])).toISOString().slice(0, 10) === raw;
+      if (!valid) throw new ListError(`${f.label} must be a date written YYYY-MM-DD, for example 2026-12-25.`);
+      row[f.name] = raw;
     } else {
       row[f.name] = raw;
     }
   }
+  const problem = def.check?.(row);
+  if (problem) throw new ListError(problem);
   return creating ? { ...row, ...(def.createDefaults ?? {}) } : row;
 }
 
@@ -218,10 +271,14 @@ export function cannotDeactivate(def: ListDef, row: Row, inUse: number): string 
 /** Whether to offer Delete: never for rows the engine relies on or rows in use. The database refuses the rest. */
 export const mayOfferDelete = (row: Row, inUse: number) => !row.engine_key && inUse === 0;
 
-/** A value as shown in the table and the audit log. */
-export function showValue(f: Field, v: unknown): string {
+/** A value as shown in the table and the audit log. `refOptions` names the rows a 'ref' field points at. */
+export function showValue(f: Field, v: unknown, refOptions: RefOptions = {}): string {
   if (f.kind === 'bool') return v ? 'Yes' : 'No';
   if (v === null || v === undefined || v === '') return '-';
   if (f.kind === 'select') return f.options?.find((o) => o.value === v)?.label ?? String(v);
+  if (f.kind === 'ref') return refOptions[f.name]?.find((o) => o.value === v)?.label ?? String(v);
   return String(v);
 }
+
+/** The dropdown choices of each 'ref' field, by field name. */
+export type RefOptions = Record<string, { value: string; label: string }[]>;

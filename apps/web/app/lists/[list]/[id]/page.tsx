@@ -1,7 +1,8 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { KIND_LABELS, LISTS, cannotDeactivate, isListSlug, mayOfferDelete } from '@/lib/lists';
-import { loadListRow, type ListRow } from '@/lib/listData';
+import { loadListRow, loadRefOptions, type ListRow } from '@/lib/listData';
+import type { RefOptions } from '@/lib/lists';
 import { AdminOnly } from '@/components/AdminOnly';
 import { ActionForm } from '@/components/ActionForm';
 import { Card, Chip, ErrorBox, PageTitle } from '@/components/ui';
@@ -15,8 +16,9 @@ export default async function ListItemPage({ params }: { params: Promise<{ list:
   if (!isListSlug(list)) notFound();
   const def = LISTS[list];
   let row: ListRow | null;
+  let refOptions: RefOptions;
   try {
-    row = await loadListRow(def, id);
+    [row, refOptions] = await Promise.all([loadListRow(def, id), loadRefOptions(def)]);
   } catch (e) {
     return <ErrorBox message={(e as Error).message} />;
   }
@@ -31,7 +33,7 @@ export default async function ListItemPage({ params }: { params: Promise<{ list:
         {row.active ? <Chip tone="green">Active</Chip> : <Chip>Inactive</Chip>}
         {row.engine_key ? <Chip tone="blue">Used by the payroll engine</Chip> : null}
         {row.kind ? <Chip>{KIND_LABELS[String(row.kind)] ?? String(row.kind)}</Chip> : null}
-        <span className="text-slate-600">{def.usage.label}: {row.inUse}</span>
+        {def.usage && <span className="text-slate-600">{def.usage.label}: {row.inUse}</span>}
       </p>
 
       <div className="grid gap-6 lg:grid-cols-3">
@@ -39,7 +41,7 @@ export default async function ListItemPage({ params }: { params: Promise<{ list:
           <h2 className="mb-3 font-semibold text-primary-900">Details</h2>
           {def.slug === 'pay-grades' && <p className="mb-3 text-sm text-slate-600">The code ({String(row.code)}) is made from the band and the level.</p>}
           <ActionForm action={saveListRow.bind(null, def.slug, row.id)} submitLabel="Save changes" cancelHref={`/lists/${def.slug}`}>
-            <ListFields def={def} row={row} prefix="edit" />
+            <ListFields def={def} row={row} prefix="edit" refOptions={refOptions} />
             <ReasonField prefix="edit" />
           </ActionForm>
         </Card>

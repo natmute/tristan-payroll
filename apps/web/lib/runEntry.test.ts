@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { applyEnteredEarnings, cleanNumber, hoursForRun, keepEditedEarnings, parseHours, type StoredInputs } from './runEntry';
+import { applyEnteredEarnings, cleanNumber, hoursForRun, hoursPaidEarnings, keepEditedEarnings, parseHours, type StoredInputs } from './runEntry';
 
 const standing = [
   { key: 'salary', label: 'Salary', amount: 27186 },
@@ -71,5 +71,13 @@ describe('cleanNumber (hours boxes, as typed)', () => {
     expect(cleanNumber('-12')).toBe('12');
     expect(cleanNumber('1.2.3')).toBe('1.23');
     expect(cleanNumber('7.555')).toBe('7.55');
+  });
+});
+
+describe('hoursPaidEarnings (earnings worked out from hours)', () => {
+  it('Overtime and Offloading from hours (client, 1 Dec 2026); typed amounts in fixed mode', () => {
+    expect(hoursPaidEarnings({ overtimeMode: 'hours', offloadingMode: 'hours' })).toEqual(['overtime', 'offloading']);
+    expect(hoursPaidEarnings({ overtimeMode: 'fixed', offloadingMode: 'hours' })).toEqual(['offloading']);
+    expect(hoursPaidEarnings({ overtimeMode: 'fixed', offloadingMode: 'fixed' })).toEqual([]);
   });
 });

@@ -10,10 +10,10 @@ import { currentRole, requireRole } from '@/lib/role';
 import { FormError, checked, isoDate, optText, pence, required, run, text, type ActionResult } from '@/lib/form';
 import { buildSnapshots } from '@/lib/payslip';
 import {
-  lineToRow, loadPreviousRun, loadRun, loadRunEmployees, loadSettings, runSettings, toLine, voucherCheck,
+  lineToRow, loadPreviousRun, loadPublicHolidays, loadRun, loadRunEmployees, loadSettings, runSettings, toLine, voucherCheck,
   type HoursSetting, type LineRow, type RunStatus,
 } from '@/lib/payroll';
-import { applyEnteredEarnings, hoursForRun, keepEditedEarnings, parseHours, type StoredInputs } from '@/lib/runEntry';
+import { applyEnteredEarnings, hoursForRun, hoursPaidEarnings, keepEditedEarnings, parseHours, type StoredInputs } from '@/lib/runEntry';
 
 const STAFF = ['admin', 'payroll_officer'] as const;
 
@@ -101,10 +101,13 @@ export async function createRun(fd: FormData): Promise<ActionResult> {
 
     const settings = await loadSettings(payDate); // the version in force on the pay date
     const voucher = await readVoucher(fd, payDate, category, settings);
-    const { employees, hours } = await loadRunEmployees({ category, departmentId, period: { start, end } });
+    const [{ employees, hours }, holidays] = await Promise.all([
+      loadRunEmployees({ category, departmentId, period: { start, end } }),
+      loadPublicHolidays(),
+    ]);
     let lines;
     try {
-      lines = withRunFields(buildRun(employees, { start, end }, settings), hours);
+      lines = withRunFields(buildRun(employees, { start, end }, settings, holidays), hours);
     } catch (e) {
       throw new FormError((e as Error).message);
     }
@@ -164,15 +167,18 @@ export async function recalculateRun(id: string): Promise<ActionResult> {
     const settings = await loadSettings(r.pay_date);
     const period = { start: r.period_start, end: r.period_end };
     const previous = new Map(loaded.lines.map((l) => [l.employee_id, l.inputs]));
-    const { employees: fresh, hours } = await loadRunEmployees({ category: r.category, departmentId: r.department_id, period });
+    const [{ employees: fresh, hours }, holidays] = await Promise.all([
+      loadRunEmployees({ category: r.category, departmentId: r.department_id, period }),
+      loadPublicHolidays(),
+    ]);
     const edited = new Map<string, string[]>();
     const employees = fresh.map((e) => {
       const prev = previous.get(e.id);
       const kept = keepEditedEarnings(e.earnings, prev);
       edited.set(e.id, kept.edited);
-      return { ...e, earnings: kept.earnings, overtimeHours: prev?.overtimeHours };
+      return { ...e, earnings: kept.earnings, overtimeHours: prev?.overtimeHours, offloadingHours: prev?.offloadingHours };
     });
-    const lines = withRunFields(buildRun(employees, period, settings), hours, previous, edited);
+    const lines = withRunFields(buildRun(employees, period, settings, holidays), hours, previous, edited);
     if (lines.length === 0) throw new FormError('No employees are due pay in this period.');
 
     const supabase = db();
@@ -281,8 +287,9 @@ const OVERTIME_KINDS: OvertimeKind[] = ['weekday', 'saturday', 'sunday', 'public
 const MAX_OVERTIME_HOURS = 300; // a typo guard for one pay period, not a payroll rule
 
 /**
- * Saves the run entry screen for a whole draft: earnings for this run, hours for unlocked employees, and (only when
- * overtimeMode = 'hours') overtime hours by kind. Each changed payslip is recalculated with the run's own settings.
+ * Saves the run entry screen for a whole draft: earnings for this run, hours for unlocked employees, overtime hours by
+ * kind (overtimeMode = 'hours') and offloading hours (offloadingMode = 'hours'). Earnings paid from hours are not read
+ * as amounts. Each changed payslip is recalculated with the run's own settings.
  * Everything is checked first, so a typing mistake on one row saves nothing.
  */
 export async function saveEntry(runId: string, fd: FormData): Promise<ActionResult> {
@@ -295,12 +302,17 @@ export async function saveEntry(runId: string, fd: FormData): Promise<ActionResu
     const settings = await runSettings(r);
     const { employees, hours } = await loadRunEmployees({ category: r.category, departmentId: r.department_id });
     const standingOf = new Map(employees.map((e) => [e.id, e.earnings]));
+    // Earnings worked out from hours: their amount boxes are not shown, so they are never read as typed amounts.
+    const fromHours = hoursPaidEarnings(settings);
+    // The current normal hours (employee, else department), so a changed figure reaches the overtime rate.
+    const normalOf = new Map(employees.map((e) => [e.id, e.normalHoursPerPeriod ?? null]));
 
     const updates = lines.map((l) => {
       const who = names.get(l.employee_id)?.name ?? 'An employee';
       const current = l.inputs.earnings;
       const entered: Record<string, number> = {};
       for (const e of current) {
+        if (fromHours.includes(e.key)) continue;
         const raw = text(fd, `earn_${l.id}_${e.key}`);
         if (raw === '' && !fd.has(`earn_${l.id}_${e.key}`)) continue;
         entered[e.key] = pence(raw || '0', `${who}: ${e.label}`, { allowZero: true });
@@ -326,9 +338,17 @@ export async function saveEntry(runId: string, fd: FormData): Promise<ActionResu
         }).filter((o) => o.hours > 0);
       }
 
-      const input: StoredInputs = { ...l.inputs, earnings, editedEarnings: edited, hoursWorked, overtimeHours };
-      const changed = JSON.stringify([l.inputs.earnings, l.inputs.hoursWorked ?? null, l.inputs.overtimeHours ?? []])
-        !== JSON.stringify([earnings, hoursWorked, overtimeHours ?? []]);
+      let offloadingHours = l.inputs.offloadingHours;
+      if (settings.offloadingMode === 'hours' && fd.has(`off_${l.id}`)) {
+        const parsed = parseHours(text(fd, `off_${l.id}`), MAX_OVERTIME_HOURS);
+        if ('error' in parsed) throw new FormError(`${who}: offloading hours ${parsed.error}.`);
+        offloadingHours = parsed.value ?? 0;
+      }
+      const normalHoursPerPeriod = normalOf.has(l.employee_id) ? normalOf.get(l.employee_id) : l.inputs.normalHoursPerPeriod;
+
+      const input: StoredInputs = { ...l.inputs, earnings, editedEarnings: edited, hoursWorked, overtimeHours, offloadingHours, normalHoursPerPeriod };
+      const changed = JSON.stringify([l.inputs.earnings, l.inputs.hoursWorked ?? null, l.inputs.overtimeHours ?? [], l.inputs.offloadingHours ?? 0])
+        !== JSON.stringify([earnings, hoursWorked, overtimeHours ?? [], offloadingHours ?? 0]);
       return { l, who, input, changed };
     }).filter((u) => u.changed);
     if (updates.length === 0) throw new FormError('Nothing was changed.');
@@ -348,6 +368,7 @@ export async function saveEntry(runId: string, fd: FormData): Promise<ActionResu
         earnings: u.input.earnings.filter((e) => u.input.editedEarnings?.includes(e.key)).map((e) => ({ [e.label]: e.amount })),
         hours: u.input.hoursWorked,
         overtime_hours: settings.overtimeMode === 'hours' ? u.input.overtimeHours : undefined,
+        offloading_hours: settings.offloadingMode === 'hours' ? u.input.offloadingHours : undefined,
       })),
     });
     refresh(runId);

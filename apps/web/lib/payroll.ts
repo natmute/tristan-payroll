@@ -71,7 +71,7 @@ type EmployeeRow = {
   id: string; category: Category; department_id: string | null; exempt_from_tax_community_medical: boolean;
   start_date: string; end_date: string | null; active: boolean;
   working_hours_per_period: number | string | null; hours_locked: boolean;
-  departments: { employer_pension_exempt: boolean } | null;
+  departments: { employer_pension_exempt: boolean; normal_hours_per_period: number | string | null } | null;
 };
 type EarningRow = { employee_id: string; earning_type_id: string; amount: number };
 type DeductionRow = {
@@ -95,7 +95,7 @@ export function standingEarnings(employeeId: string, rows: EarningRow[], types: 
 export async function loadRunEmployees(opts: { category?: Category; departmentId?: string | null; period?: Period; activeOnly?: boolean }) {
   const supabase = db();
   let q = supabase.from('employees')
-    .select('id, category, department_id, exempt_from_tax_community_medical, start_date, end_date, active, working_hours_per_period, hours_locked, departments(employer_pension_exempt)');
+    .select('id, category, department_id, exempt_from_tax_community_medical, start_date, end_date, active, working_hours_per_period, hours_locked, departments(employer_pension_exempt, normal_hours_per_period)');
   if (opts.category) q = q.eq('category', opts.category);
   if (opts.departmentId) q = q.eq('department_id', opts.departmentId);
   if (opts.period) q = q.lte('start_date', opts.period.end);
@@ -118,12 +118,16 @@ export async function loadRunEmployees(opts: { category?: Category; departmentId
 
   const hours = new Map<string, HoursSetting>();
   const employees: RunEmployee[] = emps.map((e) => {
-    hours.set(e.id, { hours: e.working_hours_per_period === null ? null : Number(e.working_hours_per_period), locked: e.hours_locked });
+    const own = e.working_hours_per_period === null ? null : Number(e.working_hours_per_period);
+    const dept = e.departments?.normal_hours_per_period == null ? null : Number(e.departments.normal_hours_per_period);
+    hours.set(e.id, { hours: own, locked: e.hours_locked });
     return {
       id: e.id,
       category: e.category,
       departmentId: e.department_id,
       employerPensionExempt: e.departments?.employer_pension_exempt ?? false,
+      // The overtime hourly rate: the employee's working hours (cleaners have their own), else the department's normal hours.
+      normalHoursPerPeriod: own ?? dept,
       earnings: standingEarnings(e.id, earnings, earningTypes.data ?? []),
       exemptFromTaxCommunityMedical: e.exempt_from_tax_community_medical,
       startDate: e.start_date,
@@ -141,6 +145,13 @@ export async function loadRunEmployees(opts: { category?: Category; departmentId
     };
   });
   return { employees, hours };
+}
+
+/** Active public holidays ("YYYY-MM-DD"), from Lists & Codes. Left out of working days for starters and leavers. */
+export async function loadPublicHolidays(): Promise<string[]> {
+  const { data, error } = await db().from('public_holidays').select('holiday_date').eq('active', true).returns<{ holiday_date: string }[]>();
+  if (error) throw new Error(error.message);
+  return (data ?? []).map((h) => h.holiday_date);
 }
 
 export function lineToRow(runId: string, l: RunLine) {

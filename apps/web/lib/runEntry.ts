@@ -1,5 +1,5 @@
 // Pure helpers for run entry (step 2 of a payroll run). No database code, so they are unit-tested (runEntry.test.ts).
-import type { EmployeeInput, PayLine } from '@tristan/payroll-engine';
+import { OFFLOADING_KEY, OVERTIME_KEY, type EmployeeInput, type PayLine, type PayrollSettings } from '@tristan/payroll-engine';
 
 /**
  * What a payslip row stores as `inputs`: the engine input plus what was entered for this run.
@@ -29,6 +29,17 @@ export function applyEnteredEarnings(current: PayLine[], standing: PayLine[], en
     .filter((e) => e.amount !== (standing.find((s) => s.key === e.key)?.amount ?? 0))
     .map((e) => e.key);
   return { earnings, edited };
+}
+
+/**
+ * Earnings the engine works out from hours, so they are not typed as amounts: Overtime when overtimeMode = 'hours',
+ * Offloading when offloadingMode = 'hours' (client, 1 Dec 2026).
+ */
+export function hoursPaidEarnings(settings: Pick<PayrollSettings, 'overtimeMode' | 'offloadingMode'>): string[] {
+  return [
+    ...(settings.overtimeMode === 'hours' ? [OVERTIME_KEY] : []),
+    ...(settings.offloadingMode === 'hours' ? [OFFLOADING_KEY] : []),
+  ];
 }
 
 /** Hours for this run: a locked employee always uses their set hours; an unlocked one keeps what was entered for the run. */

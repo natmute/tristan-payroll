@@ -1,7 +1,8 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { KIND_LABELS, LISTS, isListSlug, showValue } from '@/lib/lists';
-import { loadList, type ListRow } from '@/lib/listData';
+import { loadList, loadRefOptions, type ListRow } from '@/lib/listData';
+import type { RefOptions } from '@/lib/lists';
 import { isAdmin } from '@/lib/role';
 import { StaffOnly } from '@/components/StaffOnly';
 import { ActionForm } from '@/components/ActionForm';
@@ -17,8 +18,9 @@ export default async function ListPage({ params }: { params: Promise<{ list: str
   const def = LISTS[list];
   const admin = await isAdmin();
   let rows: ListRow[];
+  let refOptions: RefOptions;
   try {
-    rows = await loadList(def);
+    [rows, refOptions] = await Promise.all([loadList(def), loadRefOptions(def)]);
   } catch (e) {
     return <ErrorBox message={(e as Error).message} />;
   }
@@ -46,7 +48,7 @@ export default async function ListPage({ params }: { params: Promise<{ list: str
                 {showCode && <Th>Code</Th>}
                 {columns.map((f) => <Th key={f.name} right={f.kind === 'int'}>{f.label}</Th>)}
                 {showKind && <Th>Kind</Th>}
-                <Th right>{def.usage.label}</Th>
+                {def.usage && <Th right>{def.usage.label}</Th>}
                 <Th>Status</Th>
                 {admin && <Th><span className="sr-only">Change</span></Th>}
               </tr>
@@ -56,14 +58,14 @@ export default async function ListPage({ params }: { params: Promise<{ list: str
                 <tr key={r.id} className={r.active ? '' : 'bg-slate-50 text-slate-500'}>
                   {showCode && <Td className="font-medium">{String(r.code)}</Td>}
                   {columns.map((f, i) => (
-                    <Td key={f.name} right={f.kind === 'int'} className={`${i === 0 && !showCode ? 'font-medium' : ''} ${f.name.endsWith('code') ? 'whitespace-nowrap' : ''}`}>{showValue(f, r[f.name])}</Td>
+                    <Td key={f.name} right={f.kind === 'int'} className={`${i === 0 && !showCode ? 'font-medium' : ''} ${f.name.endsWith('code') ? 'whitespace-nowrap' : ''}`}>{showValue(f, r[f.name], refOptions)}</Td>
                   ))}
                   {showKind && (
                     <Td>
                       {KIND_LABELS[String(r.kind)] ?? String(r.kind)}
                     </Td>
                   )}
-                  <Td right>{r.inUse}</Td>
+                  {def.usage && <Td right>{r.inUse}</Td>}
                   <Td>
                     {r.active ? <Chip tone="green">Active</Chip> : <Chip>Inactive</Chip>}{' '}
                     {r.engine_key ? <Chip tone="blue">Used by the payroll engine</Chip> : null}
@@ -89,7 +91,7 @@ export default async function ListPage({ params }: { params: Promise<{ list: str
           )}
           <ActionForm action={saveListRow.bind(null, def.slug, null)} submitLabel={`Add ${def.singular}`} resetOnSuccess
             successMessage={`Added. It is in the list above, and the change is in the Audit Log.`}>
-            <ListFields def={def} prefix="add" />
+            <ListFields def={def} prefix="add" refOptions={refOptions} />
             <ReasonField prefix="add" />
           </ActionForm>
         </Card>

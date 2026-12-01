@@ -1,7 +1,7 @@
 import 'server-only';
 import { db } from './supabase';
 import { fetchAll } from './fetchAll';
-import { LISTS, type ListDef, type ListSlug, type Row } from './lists';
+import { LISTS, type ListDef, type ListSlug, type RefOptions, type Row } from './lists';
 
 // Reads the Lists & Codes tables. Each row comes with `inUse`: how many records point at it (employees, recurring
 // deductions, standing earnings or leave entries), which decides what the screens offer.
@@ -12,6 +12,7 @@ export type ListRow = Row & { id: string; active: boolean; inUse: number };
 export const listColumns = (def: ListDef) => [...new Set(['id', 'active', ...def.fields.map((f) => f.name), ...(def.readOnly ?? [])])].join(', ');
 
 async function usageCounts(def: ListDef): Promise<Map<string, number>> {
+  if (!def.usage) return new Map();
   const { table, column } = def.usage;
   const refs = await fetchAll<Record<string, string | null>>((a, b) => db().from(table).select(column).not(column, 'is', null)
     .order(column).range(a, b).returns<Record<string, string | null>[]>());
@@ -35,11 +36,28 @@ export async function loadListRow(def: ListDef, id: string): Promise<ListRow | n
   if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
   const [row, count] = await Promise.all([
     db().from(def.table).select(listColumns(def)).eq('id', id).maybeSingle<Row & { id: string; active: boolean }>(),
-    db().from(def.usage.table).select('id', { count: 'exact', head: true }).eq(def.usage.column, id),
+    def.usage
+      ? db().from(def.usage.table).select('id', { count: 'exact', head: true }).eq(def.usage.column, id)
+      : Promise.resolve({ count: 0, error: null }),
   ]);
   if (row.error) throw new Error(row.error.message);
   if (count.error) throw new Error(count.error.message);
   return row.data ? { ...row.data, inUse: count.count ?? 0 } : null;
+}
+
+/** The choices for each 'ref' field of a list (for example the tier a leave tier moves up to), active rows first. */
+export async function loadRefOptions(def: ListDef): Promise<RefOptions> {
+  const out: RefOptions = {};
+  for (const f of def.fields) {
+    if (f.kind !== 'ref' || !f.ref) continue;
+    const { data, error } = await db().from(f.ref.table).select(`id, active, ${f.ref.label}`).order(f.ref.label)
+      .returns<(Row & { id: string; active: boolean })[]>();
+    if (error) throw new Error(error.message);
+    out[f.name] = (data ?? [])
+      .sort((a, b) => Number(b.active) - Number(a.active))
+      .map((r) => ({ value: r.id, label: `${String(r[f.ref!.label])}${r.active ? '' : ' (inactive)'}` }));
+  }
+  return out;
 }
 
 /** For the Lists & Codes index: how many rows each list has, and how many are active. */

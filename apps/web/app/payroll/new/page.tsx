@@ -3,7 +3,7 @@ import { buildRun, CATEGORIES, salaryVoucherFor, type Category, type PayCycle } 
 import { db } from '@/lib/supabase';
 import { currentRole } from '@/lib/role';
 import { CATEGORY_LABELS, CYCLE_LABELS, deptLabel, ukDate } from '@/lib/format';
-import { loadRunEmployees, loadSettings } from '@/lib/payroll';
+import { loadPublicHolidays, loadRunEmployees, loadSettings } from '@/lib/payroll';
 import { suggestedRunDates } from '@/lib/runDates';
 import { StaffOnly } from '@/components/StaffOnly';
 import { ActionForm } from '@/components/ActionForm';
@@ -55,7 +55,7 @@ export default async function NewRunPage({
       max = settings.salaryVoucher.max[category];
       voucher = salaryVoucherFor(payDate, settings, category);
       const { employees } = await loadRunEmployees({ category, departmentId: sp.dept || null, period: { start: periodStart, end: periodEnd } });
-      count = buildRun(employees, { start: periodStart, end: periodEnd }, settings).length;
+      count = buildRun(employees, { start: periodStart, end: periodEnd }, settings, await loadPublicHolidays()).length;
     } catch (e) {
       note = (e as Error).message;
     }

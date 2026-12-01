@@ -12,7 +12,8 @@ let fails = 0;
 const ok = (name, cond, extra = '') => { console.log((cond ? 'PASS ' : 'FAIL ') + name + (extra ? '  ' + extra : '')); if (!cond) fails++; };
 const q = async (s, p) => (await c.query(s, p)).rows;
 const TABLES = ['departments', 'earning_types', 'deduction_types', 'pay_grades', 'leave_tiers', 'leave_reasons', 'employees',
-  'employee_earnings', 'recurring_deductions', 'leave_balances', 'leave_taken', 'settings_versions', 'category_pay_cycles'];
+  'employee_earnings', 'recurring_deductions', 'leave_balances', 'leave_taken', 'settings_versions', 'category_pay_cycles',
+  'public_holidays'];
 const counts = async () => { const o = {}; for (const t of TABLES) o[t] = +(await q(`select count(*) n from ${t}`))[0].n; return o; };
 const expectFails = async (name, sql) => {
   await c.query('savepoint s');
@@ -29,14 +30,29 @@ const id = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
   ok('22 departments, numbers 19-27 unused', before.departments === 22 && +(await q('select count(*) n from departments where number between 19 and 27'))[0].n === 0);
   ok('spelling fixed', +(await q(`select count(*) n from departments where name in ('Administration & Finance','Education')`))[0].n === 2);
   ok('employer pension exempt: 13,14,15,18', (await q('select array_agg(number order by number) a from departments where employer_pension_exempt'))[0].a.join() === '13,14,15,18');
-  ok('21 deduction types, 4 earnings, 55 grades, 3 tiers, 2 reasons',
-    before.deduction_types === 21 && before.earning_types === 4 && before.pay_grades === 55 && before.leave_tiers === 3 && before.leave_reasons === 2);
+  ok('21 deduction types, 5 earnings, 55 grades, 3 tiers, 2 reasons',
+    before.deduction_types === 21 && before.earning_types === 5 && before.pay_grades === 55 && before.leave_tiers === 3 && before.leave_reasons === 2);
+  // Client answers of 1 Dec 2026.
+  ok('normal hours: 138 most, 120 Education, 160 PWD General/Mechanical/Electrical/Agriculture',
+    (await q(`select number, normal_hours_per_period h from departments where number in (1, 3, 4, 5, 9, 10, 12)`))
+      .every((r) => +r.h === ({ 1: 138, 3: 160, 4: 160, 5: 160, 9: 120, 10: 160, 12: 138 })[r.number]));
+  ok('overtime codes 6004-N', +(await q(`select count(*) n from departments where overtime_code = '6004-' || number`))[0].n === 22);
+  ok('earning codes: Salary and Responsibility from the salary code, Overtime from the overtime code, Offloading 6005-1',
+    (await q(`select engine_key k, code, department_code dc from earning_types`)).every((r) =>
+      ({ salary: r.dc === 'salary_code', responsibility: r.dc === 'salary_code', overtime: r.dc === 'overtime_code',
+        offloading: r.code === '6005-1' && !r.dc, call_out: !r.dc })[r.k]));
+  ok('New Recruit moves to Standard after 5 years', +(await q(`select count(*) n from leave_tiers t join leave_tiers s on s.id = t.promote_to_tier_id
+    where t.name = 'New Recruit' and s.name = 'Standard' and t.promote_after_years = 5`))[0].n === 1);
+  ok('Heating Gas is not a recurring deduction', +(await q(`select count(*) n from recurring_deductions r join deduction_types t on t.id = r.deduction_type_id
+    where r.active and t.engine_key = 'heating_gas'`))[0].n === 0 && (await q(`select kind from deduction_types where engine_key = 'heating_gas'`))[0].kind === 'auto');
+  ok('public holidays seeded', before.public_holidays >= 1);
   ok('shared codes kept (2503-19 x2, 4800-16 x2)', +(await q(`select count(*) n from deduction_types where code in ('2503-19','4800-16')`))[0].n === 4);
   ok('grade codes A1..E11', (await q(`select min(code) a, max(code) b, count(distinct band) n from pay_grades`)).every((r) => r.a === 'A1' && r.n == 5));
-  ok('24 employees', before.employees === 24);
+  ok('25 employees', before.employees === 25);
   const cat = Object.fromEntries((await q('select category, count(*) n from employees group by 1')).map((r) => [r.category, +r.n]));
   ok('>=2 expatriate and >=2 contractor', cat.expatriate >= 2 && cat.contractor >= 2, JSON.stringify(cat));
-  ok('an HOD', +(await q(`select count(*) n from employees e join leave_tiers t on t.id = e.leave_tier_id where t.name = 'HOD'`))[0].n >= 1);
+  ok('an HOD', +(await q(`select count(*) n from employees e join leave_tiers t on t.id = e.leave_tier_id where t.name = 'HOD, Deputy or Assistant'`))[0].n >= 1);
+  ok('a cleaner on her own hours', +(await q(`select count(*) n from employees where job_title = 'Cleaner' and working_hours_per_period < 100`))[0].n >= 1);
   ok('an employee without email', +(await q('select count(*) n from employees where personal_email is null'))[0].n >= 1);
   const ls = (await q(`select count(*) filter (where end_date is not null) l, count(*) filter (where start_date between '2026-11-17' and '2026-12-14') s from employees`))[0];
   ok('a leaver and a mid-period starter', ls.l >= 1 && ls.s >= 1);
@@ -45,18 +61,18 @@ const id = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
   ok('all deduction kinds used except auto-only', +(await q(`select count(distinct t.id) n from recurring_deductions r join deduction_types t on t.id = r.deduction_type_id`))[0].n >= 12);
   ok('no recurring deduction uses an auto-only type', +(await q(`select count(*) n from recurring_deductions r join deduction_types t on t.id = r.deduction_type_id where t.kind = 'auto'`))[0].n === 0);
 
-  // The 7 Telecommunications fixtures: salary, Responsibility (old "Allow"), and recurring deductions before commission.
+  // The 7 Telecommunications fixtures: salary, Call-out (old "Allow"), and recurring deductions before commission.
   const fx = await q(`
     select e.id, d.number dept, e.exempt_from_tax_community_medical exempt,
       coalesce(sum(ee.amount) filter (where t.engine_key = 'salary'), 0)::bigint salary,
-      coalesce(sum(ee.amount) filter (where t.engine_key = 'responsibility'), 0)::bigint resp,
-      coalesce(sum(ee.amount) filter (where t.engine_key in ('overtime', 'offloading')), 0)::bigint other,
+      coalesce(sum(ee.amount) filter (where t.engine_key = 'call_out'), 0)::bigint resp,
+      coalesce(sum(ee.amount) filter (where t.engine_key in ('overtime', 'offloading', 'responsibility')), 0)::bigint other,
       (select coalesce(sum(r.amount), 0) from recurring_deductions r where r.employee_id = e.id)::bigint ded
     from employees e join departments d on d.id = e.department_id
     left join employee_earnings ee on ee.employee_id = e.id left join earning_types t on t.id = ee.earning_type_id
     where e.id = any($1::uuid[]) group by e.id, d.number order by e.id`, [[1, 2, 3, 4, 5, 6, 7].map(id)]);
   const exp = [[33396, 0, 3000], [27186, 4974, 9000], [84318, 4974, 9116], [45402, 4974, 23178], [54758, 4974, 32500], [45402, 4974, 7800], [24978, 4974, 7924]];
-  fx.forEach((r, i) => ok(`fixture ${i + 1}: salary, responsibility, deductions`,
+  fx.forEach((r, i) => ok(`fixture ${i + 1}: salary, call-out, deductions`,
     +r.salary === exp[i][0] && +r.resp === exp[i][1] && +r.ded === exp[i][2] && +r.other === 0 && r.dept === 12 && r.exempt === (i === 0),
     `${r.salary}/${r.resp}/${r.ded}`));
   ok('fixture totals: salary 3154.40, allowance 298.44', fx.reduce((s, r) => s + +r.salary, 0) === 315440 && fx.reduce((s, r) => s + +r.resp, 0) === 29844);

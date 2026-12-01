@@ -16,7 +16,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { buildRun, CATEGORIES, formatPounds, reconcileSummary, summariseRun, type Category, type PayCycle, type RunLine } from '@tristan/payroll-engine';
 import { db } from '../apps/web/lib/supabase';
-import { loadRunEmployees, loadSettings } from '../apps/web/lib/payroll';
+import { loadPublicHolidays, loadRunEmployees, loadSettings } from '../apps/web/lib/payroll';
 import { loadRunTotals } from '../apps/web/lib/runTotals';
 import { suggestedRunDates } from '../apps/web/lib/runDates';
 import { NONE } from '../apps/web/lib/totals';
@@ -42,6 +42,7 @@ async function buildRound(name: string, cycles: CycleRow[], payDateFor: (c: Cate
   const today = new Date().toISOString().slice(0, 10);
   const lines: RunLine[] = [];
   const described: string[] = [];
+  const holidays = await loadPublicHolidays();
   for (const category of CATEGORIES) {
     const row = cycles.find((c) => c.category === category);
     if (!row) { ok(`${name}: ${category} has a pay cycle`, false); continue; }
@@ -49,14 +50,16 @@ async function buildRound(name: string, cycles: CycleRow[], payDateFor: (c: Cate
     const { payDate, periodStart, periodEnd } = suggestedRunDates(cycle, today, payDateFor(category, cycle));
     const settings = await loadSettings(payDate);
     const { employees } = await loadRunEmployees({ category, period: { start: periodStart, end: periodEnd } });
-    const built = buildRun(employees, { start: periodStart, end: periodEnd }, settings);
+    const built = buildRun(employees, { start: periodStart, end: periodEnd }, settings, holidays);
     lines.push(...built);
     described.push(`${category} ${payDate} (${periodStart} to ${periodEnd}): ${built.length} payslips`);
   }
   console.log(`\n${name}\n  ${described.join('\n  ')}`);
-  const summary = summariseRun(lines);
+  // The grand-total groups in force today (Government Salaries, Technical Cooperation Salaries), as the dashboards use.
+  const summary = summariseRun(lines, (await loadSettings(today)).totalsGroups);
   const r = reconcileSummary(summary, lines.map((l) => l.result));
   ok(`${name}: department subtotals add up to the grand total, which equals the sum of ${lines.length} payslips (${r.checks} checks)`, r.ok, r.problems.join(' '));
+  ok(`${name}: the grand-total groups add up to the grand total`, summary.byGroup.length > 0 && r.ok, summary.byGroup.map((g) => g.group.label).join(', '));
   ok(`${name}: every category is present`, summary.byCategory.length === CATEGORIES.length, summary.byCategory.map((c) => c.category).join(', '));
   console.log(`  All staff: ${summary.grand.headcount} people, earnings ${pounds(summary.grand.totalEarnings)}, deductions ${pounds(summary.grand.totalDeductions)}, net ${pounds(summary.grand.netPay)}, employer pension ${pounds(summary.grand.employerPension)}`);
   return summary;

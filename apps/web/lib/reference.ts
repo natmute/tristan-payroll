@@ -6,17 +6,25 @@ import { db } from './supabase';
 
 export type Department = {
   id: string; number: number; name: string; salary_code: string | null; second_code: string | null;
-  employer_pension_code: string | null; employer_pension_exempt: boolean; active: boolean;
+  overtime_code: string | null; employer_pension_code: string | null; employer_pension_exempt: boolean;
+  /** Normal hours per pay period, for the overtime hourly rate. Null: the category setting. */
+  normal_hours_per_period: number | string | null; active: boolean;
 };
 export type EarningType = {
-  id: string; engine_key: string | null; name: string; code: string | null; code_from_department: boolean; display_order: number; active: boolean;
+  id: string; engine_key: string | null; name: string; code: string | null;
+  /** The line posts to this code of the employee's department instead of `code`. */
+  department_code: 'salary_code' | 'overtime_code' | null; display_order: number; active: boolean;
 };
 export type DeductionKind = 'auto' | 'recurring' | 'auto_and_recurring';
 export type DeductionType = {
   id: string; engine_key: string | null; name: string; code: string | null; kind: DeductionKind; display_order: number; active: boolean;
 };
 export type PayGrade = { id: string; band: string; level: number; code: string; active: boolean };
-export type LeaveTier = { id: string; name: string; annual_days: number; display_order: number; active: boolean };
+export type LeaveTier = {
+  id: string; name: string; annual_days: number; display_order: number; active: boolean;
+  /** Moves up to promote_to_tier_id after this many years of service (New Recruit to Standard after 5). */
+  promote_after_years: number | null; promote_to_tier_id: string | null;
+};
 
 /** The key a payslip line carries: the engine key when the type has one, otherwise the type's id. */
 export const typeKey = (t: { id: string; engine_key: string | null }) => t.engine_key ?? t.id;

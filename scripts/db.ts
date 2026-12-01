@@ -1,6 +1,7 @@
 // Database setup scripts. Run through npm (they are bundled with esbuild first):
 //   npm run db:migrate   applies any migration in supabase/migrations that has not run yet (in filename order)
 //   npm run db:reset     DESTROYS all data in the project's database, then applies every migration and supabase/seed.sql
+//   npm run db:seed      runs supabase/seed.sql again: it only adds what is missing (new reference rows, demo employees)
 //
 // Reads DATABASE_URL from apps/web/.env.local. Fictional demo data only. Never point this at a real database.
 // The October demo payroll runs (formerly `db:history`) come back once the engine is updated for the change request.
@@ -71,8 +72,8 @@ async function reset(c: Client) {
 
 (async () => {
   const [command, flag] = process.argv.slice(2);
-  if (command !== 'migrate' && command !== 'reset') {
-    console.error('Usage: db.cjs migrate | reset --yes');
+  if (command !== 'migrate' && command !== 'reset' && command !== 'seed') {
+    console.error('Usage: db.cjs migrate | seed | reset --yes');
     process.exit(1);
   }
   if (command === 'reset' && flag !== '--yes') {
@@ -84,6 +85,7 @@ async function reset(c: Client) {
   await c.connect();
   try {
     if (command === 'reset') await reset(c);
+    else if (command === 'seed') await runFile(c, 'supabase/seed.sql');
     else await migrate(c);
     console.log('Done.');
   } finally {
