@@ -41,6 +41,9 @@ Totals are per payroll run.
 
 ## Employees
 
+The list has a **Latest payslip** column: **Download PDF** gets each employee's newest finalised payslip (its pay date
+is shown beside it), and **All** opens their payslips on their record. "None yet" means no finalised payslip.
+
 List, filters, and each employee's record: category, department, pay grade, leave tier, the fixed earnings (Salary,
 Responsibility and Call-out: standing amounts that pre-fill each run), working hours with Lock / Unlock, the
 "Reached retirement age" tick, recurring deductions with optional start and end dates, and leave. There are no

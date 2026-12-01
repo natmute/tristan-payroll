@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { db } from '@/lib/supabase';
-import { CATEGORY_LABELS, deptLabel, fullName, gbp } from '@/lib/format';
+import { fetchAll } from '@/lib/fetchAll';
+import { CATEGORY_LABELS, deptLabel, fullName, gbp, ukDate } from '@/lib/format';
 import type { Category } from '@tristan/payroll-engine';
 import { StaffOnly } from '@/components/StaffOnly';
 import { Card, Chip, EmptyState, ErrorBox, PageTitle, Td, Th } from '@/components/ui';
@@ -12,6 +13,7 @@ type Row = {
   hours_locked: boolean; working_hours_per_period: number | string | null;
   departments: { number: number; name: string } | null; pay_grades: { code: string } | null;
 };
+type Slip = { id: string; employee_id: string; pay_runs: { pay_date: string } };
 
 export default async function EmployeesPage({
   searchParams,
@@ -36,13 +38,21 @@ export default async function EmployeesPage({
   if (status === 'active') query = query.eq('active', true);
   if (status === 'inactive') query = query.eq('active', false);
 
-  const [{ data, error }, { data: depts }, { data: grades }, { data: salaries }] = await Promise.all([
+  const [{ data, error }, { data: depts }, { data: grades }, { data: salaries }, slips] = await Promise.all([
     query.returns<Row[]>(),
     supabase.from('departments').select('id, number, name').order('number'),
     supabase.from('pay_grades').select('id, code').order('band').order('level'),
     supabase.from('employee_earnings').select('employee_id, amount, earning_types!inner(engine_key)').eq('earning_types.engine_key', 'salary'),
+    // Finalised payslips only (what is handed out), for each employee's latest one.
+    fetchAll<Slip>((a, b) => supabase.from('payslips').select('id, employee_id, pay_runs!inner(pay_date, status)')
+      .eq('pay_runs.status', 'finalised').order('id').range(a, b).returns<Slip[]>()),
   ]);
   const salaryOf = new Map((salaries ?? []).map((s) => [s.employee_id as string, Number(s.amount)]));
+  const latestSlip = new Map<string, Slip>();
+  for (const sl of slips) {
+    const was = latestSlip.get(sl.employee_id);
+    if (!was || sl.pay_runs.pay_date > was.pay_runs.pay_date) latestSlip.set(sl.employee_id, sl);
+  }
 
   const field = 'rounded border border-slate-300 bg-white px-2 py-1.5 text-sm';
   return (
@@ -104,7 +114,7 @@ export default async function EmployeesPage({
         <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white shadow-sm">
           <table className="min-w-full text-sm">
             <thead>
-              <tr><Th>Name</Th><Th>Department</Th><Th>Category</Th><Th>Grade</Th><Th right>Salary</Th><Th right>Hours</Th><Th>Status</Th></tr>
+              <tr><Th>Name</Th><Th>Department</Th><Th>Category</Th><Th>Grade</Th><Th right>Salary</Th><Th right>Hours</Th><Th>Status</Th><Th>Latest payslip</Th></tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {data.map((e) => (
@@ -116,6 +126,22 @@ export default async function EmployeesPage({
                   <Td right>{gbp(salaryOf.get(e.id) ?? 0)}</Td>
                   <Td right>{e.working_hours_per_period === null ? '-' : Number(e.working_hours_per_period)}{e.hours_locked && <span className="ml-1 text-xs text-slate-500">(locked)</span>}</Td>
                   <Td>{e.active ? <Chip tone="green">Active</Chip> : <Chip>Inactive</Chip>}</Td>
+                  <Td className="whitespace-nowrap">
+                    {(() => {
+                      const sl = latestSlip.get(e.id);
+                      if (!sl) return <span className="text-slate-400">None yet</span>;
+                      return (
+                        <>
+                          <a href={`/api/payslips/${sl.id}/pdf`} download className="text-primary-700 hover:underline"
+                            aria-label={`Download PDF, ${fullName(e)}'s payslip of ${ukDate(sl.pay_runs.pay_date)}`}>
+                            Download PDF
+                          </a>
+                          <span className="ml-1 text-xs text-slate-500">{ukDate(sl.pay_runs.pay_date)}</span>
+                          <Link href={`/employees/${e.id}#payslips`} className="ml-2 text-xs text-primary-700 hover:underline">All</Link>
+                        </>
+                      );
+                    })()}
+                  </Td>
                 </tr>
               ))}
             </tbody>
