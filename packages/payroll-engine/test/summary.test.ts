@@ -79,7 +79,7 @@ describe('summariseRun', () => {
   it('an empty run gives zero totals and no sections', () => {
     expect(summariseRun([])).toEqual({
       grand: { headcount: 0, earnings: {}, deductions: {}, totalEarnings: 0, totalDeductions: 0, netPay: 0, employerPension: 0 },
-      byDepartment: [], byCategory: [],
+      byDepartment: [], byCategory: [], byGroup: [],
     });
   });
 });
@@ -138,5 +138,31 @@ describe('sumPayslips', () => {
     expect(sumPayslips([{ totalPay: 101, netPay: 90 }, { totalPay: 202, totalDeductions: 5, netPay: 197, employerPension: 7 }]))
       .toEqual({ count: 2, totalPay: 303, totalDeductions: 5, netPay: 287, employerPension: 7 });
     expect(sumPayslips([])).toEqual({ count: 0, totalPay: 0, totalDeductions: 0, netPay: 0, employerPension: 0 });
+  });
+});
+
+describe('grand-total groups (client, 1 Dec 2026)', () => {
+  const grouped = summariseRun(lines, defaultSettings.totalsGroups);
+  const payslips = lines.map((l) => l.result);
+  const cat = (c: string) => grouped.byCategory.find((x) => x.category === c)!.totals;
+
+  it('Government Salaries (6003) is the Government total; Technical Cooperation Salaries (6000) is Expatriate plus Contractor', () => {
+    expect(grouped.byGroup.map((g) => [g.group.label, g.group.code])).toEqual([
+      ['Government Salaries', '6003'], ['Technical Cooperation Salaries', '6000'],
+    ]);
+    expect(grouped.byGroup[0].totals).toEqual(cat('government'));
+    expect(grouped.byGroup[1].totals).toEqual(addUp([cat('expatriate'), cat('contractor')]));
+  });
+
+  it('the groups add up to the grand total, and reconcileSummary checks it', () => {
+    expect(addUp(grouped.byGroup.map((g) => g.totals))).toEqual(grouped.grand);
+    expect(reconcileSummary(grouped, payslips).ok).toBe(true);
+  });
+
+  it('a category left out of every group is reported', () => {
+    const partial = summariseRun(lines, [defaultSettings.totalsGroups[0]]);
+    const r = reconcileSummary(partial, payslips);
+    expect(r.ok).toBe(false);
+    expect(r.problems.join(' ')).toMatch(/Grand-total groups/);
   });
 });

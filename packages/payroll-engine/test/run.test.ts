@@ -18,6 +18,8 @@ const emp = (over: Partial<RunEmployee> = {}): RunEmployee => ({
   recurringDeductions: [ded()], ...over,
 });
 
+const calendar = { ...defaultSettings, proRataBasis: 'calendar_days' as const };
+
 describe('countDays', () => {
   it('counts calendar days inclusively', () => {
     expect(countDays('2026-10-20', '2026-11-16', 'calendar_days')).toBe(28);
@@ -26,6 +28,11 @@ describe('countDays', () => {
   it('counts Monday to Friday only for working days', () => {
     expect(countDays('2026-10-20', '2026-11-16', 'working_days')).toBe(20);
     expect(countDays('2026-11-14', '2026-11-15', 'working_days')).toBe(0); // a Saturday and Sunday
+  });
+  it('leaves public holidays out of working days (client, 1 Dec 2026), but not out of calendar days', () => {
+    const holidays = ['2026-12-25', '2026-12-26', '2027-01-01']; // Friday, Saturday, Friday
+    expect(countDays('2026-12-15', '2027-01-11', 'working_days', holidays)).toBe(18); // 20 weekdays less 2 holidays
+    expect(countDays('2026-12-15', '2027-01-11', 'calendar_days', holidays)).toBe(28);
   });
 });
 
@@ -55,23 +62,34 @@ describe('buildRun', () => {
     expect(l.result.netPay).toBe(p('141.16') + p('50.00')); // sheet employee 2 without Freight
   });
 
-  it('a starter on 9 Nov is paid 8 of 28 days (calendar), rounded half-up', () => {
-    const [l] = buildRun([emp({ startDate: '2026-11-09', recurringDeductions: [] })], period, defaultSettings);
+  it('calendar-days basis: a starter on 9 Nov is paid 8 of 28 days, rounded half-up', () => {
+    const [l] = buildRun([emp({ startDate: '2026-11-09', recurringDeductions: [] })], period, calendar);
     expect(l.input.proRata).toEqual({ daysWorked: 8, daysInPeriod: 28 });
     expect(l.result.earnings.find((e) => e.key === 'salary')!.amount).toBe(7767); // 27186 x 8 / 28 = 7767.43
-    expect(l.result.earnings.find((e) => e.key === 'responsibility')!.amount).toBe(1421); // 4974 x 8 / 28 = 1421.14
+    expect(l.result.earnings.find((e) => e.key === 'call_out')!.amount).toBe(1421); // 4974 x 8 / 28 = 1421.14
     expect(l.result.totalPay).toBe(9188);
   });
 
-  it('a leaver on 5 Nov is paid 17 of 28 days', () => {
-    const [l] = buildRun([emp({ endDate: '2026-11-05' })], period, defaultSettings);
+  it('calendar-days basis: a leaver on 5 Nov is paid 17 of 28 days', () => {
+    const [l] = buildRun([emp({ endDate: '2026-11-05' })], period, calendar);
     expect(l.input.proRata).toEqual({ daysWorked: 17, daysInPeriod: 28 });
   });
 
-  it('working-days basis uses weekdays for the ratio', () => {
-    const settings = { ...defaultSettings, proRataBasis: 'working_days' as const };
-    const [l] = buildRun([emp({ startDate: '2026-11-09' })], period, settings);
+  it('working days (default): weekdays for the ratio', () => {
+    const [l] = buildRun([emp({ startDate: '2026-11-09' })], period, defaultSettings);
     expect(l.input.proRata).toEqual({ daysWorked: 6, daysInPeriod: 20 }); // 9-13 Nov and 16 Nov
+  });
+
+  it('working days: public holidays are left out of both the days worked and the days in the period', () => {
+    const xmas = { start: '2026-12-15', end: '2027-01-11' };
+    const [l] = buildRun([emp({ endDate: '2026-12-31' })], xmas, defaultSettings, ['2026-12-25', '2027-01-01']);
+    expect(l.input.proRata).toEqual({ daysWorked: 12, daysInPeriod: 18 }); // 13 weekdays to 31 Dec less Christmas Day
+  });
+
+  it('passes the normal hours and offloading hours to the calculation', () => {
+    const [l] = buildRun([emp({ normalHoursPerPeriod: 138, offloadingHours: 3 })], period, defaultSettings);
+    expect(l.input.normalHoursPerPeriod).toBe(138);
+    expect(l.result.earnings.find((e) => e.key === 'offloading')!.amount).toBe(1023); // 3 x 3.41
   });
 
   it('leaves out someone who starts after the period or left before it', () => {
@@ -163,8 +181,13 @@ describe('compareRuns', () => {
   });
 
   it('explains a new allowance', () => {
-    const cur = buildRun([emp({ id: 'a', earnings: earnings(p('271.86'), p('49.74'), 0, p('30.00')) })], period, defaultSettings);
+    const cur = buildRun([emp({ id: 'a', earnings: earnings(p('271.86'), p('49.74'), 0, 0, p('30.00')) })], period, defaultSettings);
     expect(compareRuns(cur, prev, 1000).changes[0].reasons).toEqual(['allowances changed']);
+  });
+
+  it('explains offloading hours', () => {
+    const cur = buildRun([emp({ id: 'a', offloadingHours: 4 })], period, defaultSettings);
+    expect(compareRuns(cur, prev, 1000).changes[0].reasons).toEqual(['offloading hours changed']);
   });
 
   it('does not flag a small change, and explains a changed deduction', () => {

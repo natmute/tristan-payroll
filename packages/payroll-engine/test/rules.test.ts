@@ -10,6 +10,8 @@ const gov: EmployeeInput = {
   exemptFromTaxCommunityMedical: false, recurringDeductions: [],
 };
 const STATUTORY_271 = 2412 + 965 + 4181 + 1286 + 200; // pension, community, tax, medical tax, disaster fund on 321.60
+/** Overtime and Offloading as typed amounts (the rule before 1 Dec 2026), for tests about the amounts themselves. */
+const typed: PayrollSettings = { ...defaultSettings, overtimeMode: 'fixed', offloadingMode: 'fixed' };
 const amt = (r: PayslipResult, key: string) => r.deductions.find((d) => d.key === key)?.amount;
 const earning = (r: PayslipResult, key: string) => r.earnings.find((e) => e.key === key)?.amount;
 
@@ -27,17 +29,17 @@ describe('money helpers', () => {
   });
 });
 
-describe('earnings: four fixed amounts', () => {
-  it('all four add up to total pay, and every percentage deduction is on the total (default)', () => {
-    const r = calculatePayslip({ ...gov, earnings: earnings(p('400.00'), p('50.00'), p('30.00'), p('20.00')) }, defaultSettings);
+describe('earnings', () => {
+  it('all earnings add up to total pay, and every percentage deduction is on the total (default)', () => {
+    const r = calculatePayslip({ ...gov, earnings: earnings(p('400.00'), p('50.00'), p('30.00'), p('20.00')) }, typed);
     expect(r.totalPay).toBe(p('500.00'));
     expect(amt(r, 'tax')).toBe(p('65.00'));
     expect(amt(r, 'pension')).toBe(p('37.50'));
     expect(amt(r, 'community')).toBe(p('15.00'));
     expect(amt(r, 'medical')).toBe(p('20.00'));
   });
-  it('deductionsApplyToAllEarnings off: percentages only on Salary and Responsibility (the sample-sheet earnings)', () => {
-    const s: PayrollSettings = { ...defaultSettings, deductionsApplyToAllEarnings: false };
+  it('deductionsApplyToAllEarnings off: percentages only on Salary and the fixed allowances', () => {
+    const s: PayrollSettings = { ...typed, deductionsApplyToAllEarnings: false };
     const r = calculatePayslip({ ...gov, earnings: earnings(p('400.00'), p('50.00'), p('30.00'), p('20.00')) }, s);
     expect(r.totalPay).toBe(p('500.00'));
     expect(amt(r, 'tax')).toBe(p('58.50')); // 13% of 450.00
@@ -56,10 +58,12 @@ describe('government full line-up', () => {
     expect(r.employerPension).toBe(0);
     expect(amt(r, 'pension')).toBe(2412);
   });
-  it('Government staff can have Heating Gas as a recurring deduction; it is not automatic for them', () => {
+  it('Heating Gas is not taken from Government staff (client, 1 Dec 2026: Expatriate and Contractor only)', () => {
     expect(amt(calculatePayslip(gov, defaultSettings), 'heating_gas')).toBeUndefined();
-    const r = calculatePayslip({ ...gov, recurringDeductions: [{ key: 'heating_gas', label: 'Heating Gas', amount: 4000 }] }, defaultSettings);
-    expect(amt(r, 'heating_gas')).toBe(4000);
+  });
+  it('a retired employee (the pension-only tick) pays pension only, on all earnings', () => {
+    const r = calculatePayslip({ ...gov, exemptFromTaxCommunityMedical: true }, defaultSettings);
+    expect(r.deductions.map((d) => [d.key, d.amount])).toEqual([['pension', 2412]]);
   });
 });
 
@@ -95,12 +99,28 @@ describe('overtime', () => {
   // salary 1600.00 / 160 h = 10.00 per hour
   const base: EmployeeInput = { ...gov, earnings: earnings(160000, 0, p('25.00')) };
   const hours = (s: PayrollSettings, list: EmployeeInput['overtimeHours']) => calculatePayslip({ ...base, overtimeHours: list }, s);
-  const hoursMode: PayrollSettings = { ...defaultSettings, overtimeMode: 'hours' };
+  const hoursMode = defaultSettings;
 
-  it("'fixed' (default): the typed Overtime Allowance is paid; hours do not change pay", () => {
-    const r = hours(defaultSettings, [{ kind: 'sunday', hours: 10 }]);
+  it("'hours' is the default (client, 1 Dec 2026)", () => {
+    expect(defaultSettings.overtimeMode).toBe('hours');
+  });
+  it("'fixed': the typed Overtime Allowance is paid; hours do not change pay", () => {
+    const r = hours({ ...defaultSettings, overtimeMode: 'fixed' }, [{ kind: 'sunday', hours: 10 }]);
     expect(earning(r, 'overtime')).toBe(p('25.00'));
     expect(r.totalPay).toBe(160000 + 2500);
+  });
+  it("'hours' with no hours entered pays no overtime, whatever amount was typed", () => {
+    expect(earning(hours(hoursMode, []), 'overtime')).toBe(0);
+  });
+  it("the hourly rate uses the employee's (or department's) normal hours when given", () => {
+    // 1600.00 / 80 h = 20.00 per hour; 2 weekday hours x 1.5 = 60.00
+    const r = calculatePayslip({ ...base, normalHoursPerPeriod: 80, overtimeHours: [{ kind: 'weekday', hours: 2 }] }, hoursMode);
+    expect(earning(r, 'overtime')).toBe(6000);
+  });
+  it('most departments work 138 hours: 454.02 / 138 x 4 h x 1.5 = 19.74', () => {
+    const r = calculatePayslip(
+      { ...gov, earnings: earnings(45402), normalHoursPerPeriod: 138, overtimeHours: [{ kind: 'weekday', hours: 4 }] }, hoursMode);
+    expect(earning(r, 'overtime')).toBe(1974); // 45402 x 4 / 138 = 1316.0 pence, x 1.5 = 1974
   });
   it("'hours': weekday and Saturday are 1.5x, replacing the typed amount", () => {
     const r = hours(hoursMode, [{ kind: 'weekday', hours: 2 }, { kind: 'saturday', hours: 2 }]);
@@ -113,12 +133,27 @@ describe('overtime', () => {
   });
 });
 
+describe('offloading', () => {
+  it("'hours' (default): offloading hours x £3.41, rounded half-up, replacing any typed amount", () => {
+    const r = calculatePayslip({ ...gov, earnings: earnings(27186, 0, 0, p('99.00')), offloadingHours: 2.5 }, defaultSettings);
+    expect(earning(r, 'offloading')).toBe(853); // 2.5 x 341 = 852.5 -> 853
+    expect(r.totalPay).toBe(27186 + 853);
+  });
+  it('no offloading hours pays nothing', () => {
+    expect(earning(calculatePayslip(gov, defaultSettings), 'offloading')).toBe(0);
+  });
+  it("the rate is a setting, and 'fixed' pays the typed amount", () => {
+    expect(earning(calculatePayslip({ ...gov, offloadingHours: 10 }, { ...defaultSettings, offloadingHourlyRate: 400 }), 'offloading')).toBe(4000);
+    expect(earning(calculatePayslip({ ...gov, earnings: earnings(27186, 0, 0, p('12.00')), offloadingHours: 10 }, typed), 'offloading')).toBe(1200);
+  });
+});
+
 describe('starters and leavers', () => {
-  it('Salary and Responsibility are paid by days worked; Overtime and Offloading are typed per run, not scaled', () => {
+  it('Salary, Responsibility and Call-out are paid by days worked; Overtime and Offloading are per run, not scaled', () => {
     const r = calculatePayslip(
-      { ...gov, earnings: earnings(100000, 5000, 3000, 2000), proRata: { daysWorked: 14, daysInPeriod: 28 } }, defaultSettings);
-    expect(r.earnings.map((e) => e.amount)).toEqual([50000, 3000, 2000, 2500]);
-    expect(r.totalPay).toBe(57500);
+      { ...gov, earnings: earnings(100000, 5000, 3000, 2000, 1000), proRata: { daysWorked: 14, daysInPeriod: 28 } }, typed);
+    expect(r.earnings.map((e) => e.amount)).toEqual([50000, 3000, 2000, 500, 2500]);
+    expect(r.totalPay).toBe(58000);
   });
 });
 

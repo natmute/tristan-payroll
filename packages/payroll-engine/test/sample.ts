@@ -1,6 +1,6 @@
 // The anonymised Telecommunications sample sheet (pay date 16 Nov 2026) from CLAUDE.md, as engine inputs.
-// Amounts typed in pounds for readability and converted to pence. The sheet's "Allow" column is the
-// Responsibility Allowance (TODO(client): confirm the old £49.74 allowance is that earning).
+// Amounts typed in pounds for readability and converted to pence. The sheet's "Allow" column (£49.74) is the
+// Call-out Allowance (client, 1 Dec 2026: "The rate of 49.74 is normally a call out allowance").
 import { parsePounds, type EmployeeInput, type PayLine } from '../src';
 
 export const p = parsePounds;
@@ -34,12 +34,13 @@ export const SHEET: SheetRow[] = [
     deductions: [['electricity', 'Electricity', '14.24'], ['prescription', 'Prescription', '5.00'], ['posb', 'POSB', '50.00'], ['island_store', 'Island Store', '10.00']] },
 ];
 
-/** The four earnings. Only Salary and Responsibility appear on the sample sheet. */
-export const earnings = (salary: number, responsibility = 0, overtime = 0, offloading = 0): PayLine[] => [
+/** The five earnings. Only Salary and Call-out appear on the sample sheet. */
+export const earnings = (salary: number, callOut = 0, overtime = 0, offloading = 0, responsibility = 0): PayLine[] => [
   { key: 'salary', label: 'Salary', amount: salary },
   { key: 'overtime', label: 'Overtime Allowance', amount: overtime },
   { key: 'offloading', label: 'Offloading Allowance', amount: offloading },
   { key: 'responsibility', label: 'Responsibility Allowance', amount: responsibility },
+  { key: 'call_out', label: 'Call-out Allowance', amount: callOut },
 ];
 
 export const toInput = (r: SheetRow): EmployeeInput => ({

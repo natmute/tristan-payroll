@@ -6,6 +6,15 @@ export function percentOf(amountPence: number, bps: number): number {
   return Math.floor((amountPence * bps * 2 + 10000) / 20000);
 }
 
+/**
+ * hours x an hourly rate (pence), rounded half-up to whole pence. Hours may have up to 2 decimals (e.g. 7.25);
+ * they are turned into hundredths first, so the multiplication is done in integers.
+ */
+export function hoursTimesRate(hours: number, ratePence: number): number {
+  const hundredths = Math.round(hours * 100);
+  return Math.floor((hundredths * ratePence * 2 + 100) / 200);
+}
+
 /** Display helper only: 12345 -> "123.45". */
 export function formatPounds(pence: number): string {
   const sign = pence < 0 ? '-' : '';

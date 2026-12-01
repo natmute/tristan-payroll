@@ -1,7 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { defaultSettings, leaveBalance, type LeaveBalanceInput, type LeaveSettings } from '../src';
+import { defaultSettings, leaveBalance, serviceAnniversary, type LeaveBalanceInput, type LeaveSettings } from '../src';
 
-const settings = defaultSettings.leave; // 25 sick days, leave year from 1 December, no cap
+// The mechanism is tested on a December leave year with no cap (the settings before 1 Dec 2026), so the dates below
+// stay readable. The client's answers of 1 Dec 2026 (April leave year, 120-day cap, New Recruit to Standard after
+// 5 years) have their own tests at the end.
+const settings: LeaveSettings = { ...defaultSettings.leave, yearStart: '12-01', carryForwardCapDays: null };
 const base: LeaveBalanceInput = {
   annualDaysPerYear: 21, startDate: '2015-03-02',
   carriedForwardDays: 4, carriedIntoYear: '2025-12-01', leaveInLieuDays: 1.5, taken: [], asOf: '2025-12-10',
@@ -69,5 +72,43 @@ describe('leaveBalance', () => {
 
   it('refuses a date before the opening balance year', () => {
     expect(() => leaveBalance({ ...base, asOf: '2025-11-30' }, settings)).toThrow();
+  });
+});
+
+describe('leaveBalance: the client answers of 1 Dec 2026', () => {
+  const client = defaultSettings.leave;
+  const april: LeaveBalanceInput = { ...base, carriedIntoYear: '2026-04-01', asOf: '2026-12-01' };
+
+  it('the leave year runs 1 April to 31 March', () => {
+    expect(client.yearStart).toBe('04-01');
+    expect(leaveBalance(april, client).leaveYear).toEqual({ start: '2026-04-01', end: '2027-03-31' });
+  });
+
+  it('carried-forward annual leave is capped at 120 days', () => {
+    expect(client.carryForwardCapDays).toBe(120);
+    const b = leaveBalance({ ...april, carriedForwardDays: 110, asOf: '2027-04-01' }, client);
+    expect(b.annual.broughtForward).toBe(120); // 110 + 21 unused = 131, capped
+  });
+
+  it('New Recruit moves to Standard from the leave year in which 5 years of service are completed', () => {
+    const recruit = { ...april, annualDaysPerYear: 15, startDate: '2022-07-11', promotion: { afterYears: 5, annualDaysPerYear: 21 } };
+    const now = leaveBalance(recruit, client); // leave year Apr 2026 to Mar 2027: not yet 5 years
+    expect(now.annual.entitlement).toBe(15);
+    expect(now.promotion).toEqual({ on: '2027-07-11', annualDaysPerYear: 21 });
+    const later = leaveBalance({ ...recruit, asOf: '2027-04-01' }, client); // Apr 2027 to Mar 2028 contains 11 Jul 2027
+    expect(later.annual.entitlement).toBe(21);
+    expect(later.annual.broughtForward).toBe(4 + 15); // the earlier year was still at 15
+  });
+
+  it('someone already past 5 years gets the higher figure; no promotion means none', () => {
+    const long = { ...april, annualDaysPerYear: 15, startDate: '2015-03-02', promotion: { afterYears: 5, annualDaysPerYear: 21 } };
+    expect(leaveBalance(long, client).annual.entitlement).toBe(21);
+    expect(leaveBalance(april, client).promotion).toBeNull();
+  });
+
+  it('a service anniversary of 29 February falls on 28 February in other years', () => {
+    expect(serviceAnniversary('2024-02-29', 5)).toBe('2029-02-28');
+    expect(serviceAnniversary('2024-02-29', 4)).toBe('2028-02-29');
+    expect(serviceAnniversary('2022-07-11', 5)).toBe('2027-07-11');
   });
 });

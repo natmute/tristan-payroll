@@ -1,7 +1,7 @@
 // Totals by department and category for a payroll run. The Government budget is departmental, so every
 // screen that shows totals takes them from here: the UI never adds up numbers itself.
 import type { PayslipResult } from './calculate';
-import { CATEGORIES, type Category } from './settings';
+import { CATEGORIES, type Category, type TotalsGroup } from './settings';
 import { formatPounds } from './money';
 
 /** All amounts in pence. Earnings and deductions are itemised by their key. */
@@ -27,6 +27,11 @@ export interface RunSummary {
   byDepartment: DepartmentTotals[];
   /** Each category present (Government, Expatriate, Contractor order), with its own department subtotals. */
   byCategory: { category: Category; totals: Totals; byDepartment: DepartmentTotals[] }[];
+  /**
+   * The grand totals the client reports (settings.totalsGroups: Government Salaries, Technical Cooperation Salaries),
+   * in settings order, each adding up its categories. Groups with no payslips are left out.
+   */
+  byGroup: { group: TotalsGroup; totals: Totals }[];
 }
 
 /** The parts of a run line this needs. A RunLine fits, and so do payslips from different runs ("All staff"). */
@@ -59,7 +64,7 @@ function byDepartmentOf(lines: SummaryLine[]): DepartmentTotals[] {
   return [...map].map(([departmentId, totals]) => ({ departmentId, totals }));
 }
 
-export function summariseRun(lines: SummaryLine[]): RunSummary {
+export function summariseRun(lines: SummaryLine[], groups: readonly TotalsGroup[] = []): RunSummary {
   const grand = emptyTotals();
   for (const l of lines) add(grand, l.result);
   const byCategory = CATEGORIES
@@ -70,7 +75,14 @@ export function summariseRun(lines: SummaryLine[]): RunSummary {
       return { category, totals, byDepartment: byDepartmentOf(own) };
     })
     .filter((c) => c.totals.headcount > 0);
-  return { grand, byDepartment: byDepartmentOf(lines), byCategory };
+  const byGroup = groups
+    .map((group) => {
+      const totals = emptyTotals();
+      for (const l of lines) if (group.categories.includes(l.input.category)) add(totals, l.result);
+      return { group, totals };
+    })
+    .filter((g) => g.totals.headcount > 0);
+  return { grand, byDepartment: byDepartmentOf(lines), byCategory, byGroup };
 }
 
 /** Adds totals together field by field, itemised lines included. */
@@ -153,6 +165,7 @@ function differences(a: Totals, b: Totals): string[] {
  * Proves a run summary adds up, to the penny:
  * - the department subtotals add up to the grand total (every column, itemised lines included);
  * - the category subtotals add up to the grand total, and each category's departments add up to that category;
+ * - when there are grand-total groups, they add up to the grand total (so every category is in exactly one group);
  * - the grand total equals the sum of the payslips' own stored totals, and has one person per payslip;
  * - within the grand total, the itemised lines add up to the totals, and earnings less deductions is net pay;
  * - each finalised run's stored totals equal its category's totals in the summary.
@@ -176,6 +189,9 @@ export function reconcileSummary(summary: RunSummary, payslips: PayslipTotals[],
   compare('Category subtotals against the grand total', addTotals(summary.byCategory.map((c) => c.totals)), g);
   for (const c of summary.byCategory) {
     compare(`${c.category} departments against the ${c.category} subtotal`, addTotals(c.byDepartment.map((d) => d.totals)), c.totals);
+  }
+  if (summary.byGroup.length > 0) {
+    compare('Grand-total groups against the grand total', addTotals(summary.byGroup.map((g) => g.totals)), g);
   }
 
   const slips = sumPayslips(payslips);

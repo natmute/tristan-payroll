@@ -23,9 +23,11 @@ describe('sample sheet: every figure to the penny', () => {
     });
   });
 
-  it('the old Allowance is the Responsibility Allowance; the other two allowances are £0.00', () => {
+  it('the old £49.74 Allowance is the Call-out Allowance; the other allowances are £0.00', () => {
     const r = results[1];
-    expect(r.earnings.map((e) => [e.key, e.amount])).toEqual([['salary', 27186], ['overtime', 0], ['offloading', 0], ['responsibility', 4974]]);
+    expect(r.earnings.map((e) => [e.key, e.amount])).toEqual([
+      ['salary', 27186], ['overtime', 0], ['offloading', 0], ['responsibility', 0], ['call_out', 4974],
+    ]);
   });
 
   it('the exempt employee (333.96, no allowance) pays pension only: no tax, community service, medical tax or disaster fund', () => {
@@ -37,7 +39,7 @@ describe('sample sheet: every figure to the penny', () => {
     const { grand } = summariseRun(results.map((result, i) => ({ departmentId: 'dept-12', input: { category: 'government' as const }, result, i })));
     expect(grand.headcount).toBe(7);
     expect(grand.earnings.salary).toBe(p('3154.40'));
-    expect(grand.earnings.responsibility).toBe(p('298.44'));
+    expect(grand.earnings.call_out).toBe(p('298.44'));
     expect(grand.totalEarnings).toBe(p('3452.84'));
     expect(grand.deductions.pension).toBe(p('258.96'));
     expect(grand.deductions.disaster).toBe(p('12.00'));

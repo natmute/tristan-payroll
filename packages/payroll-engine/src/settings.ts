@@ -34,38 +34,63 @@ export type VoucherRule =
 export interface CategoryRules {
   percent: PercentRule[];
   flat: FlatRule[];
-  /** Standard hours in one pay period; used for the overtime hourly rate when overtimeMode = 'hours'. */
+  /**
+   * Normal hours in one pay period, for the overtime hourly rate when overtimeMode = 'hours'. Used only when neither
+   * the employee (working hours per period) nor their department (normal hours) has a figure of its own.
+   */
   standardHoursPerPeriod: number;
   voucher: VoucherRule;
+}
+
+/**
+ * A grand total on the dashboards: the categories it adds up, its name and its salary code.
+ * Client, 1 Dec 2026: Government Salaries (6003) and Technical Cooperation Salaries (6000: Expatriate and Contractor).
+ */
+export interface TotalsGroup {
+  label: string;
+  code: string;
+  categories: Category[];
 }
 
 export interface PayrollSettings {
   /** One rule set per category, so Expatriate and Contractor can differ later. */
   categories: Record<Category, CategoryRules>;
   /**
+   * 'hours' (client, 1 Dec 2026): overtime pay = hours x hourly rate x multiplier, replacing the typed amount.
+   * Hourly rate = the full-period salary / the normal hours (employee, else department, else standardHoursPerPeriod).
    * 'fixed': the Overtime Allowance is a typed amount; hours are for information only.
-   * 'hours': overtime pay = hours x hourly rate x multiplier (the earlier rule), replacing the typed amount.
-   * TODO(client): the overtime formula and the normal hours per day or week.
+   * TODO(client): is the hourly rate the period salary / normal hours? Do monthly staff get overtime, on what hours?
    */
   overtimeMode: 'fixed' | 'hours';
   overtime: {
     weekdayAndSaturdayBps: number; // 15000 = 1.5x
     sundayAndHolidayBps: number; // 20000 = 2x
   };
-  /** TODO(client): calendar days or working days for starters/leavers? */
+  /**
+   * 'hours' (client, 1 Dec 2026): Offloading pay = the run's offloading hours x offloadingHourlyRate, replacing the
+   * typed amount. 'fixed': the Offloading Allowance is a typed amount.
+   * TODO(client): are offloading hours typed in for each run? Is the rate the same for everyone?
+   */
+  offloadingMode: 'fixed' | 'hours';
+  /** Pence per offloading hour. Client, 1 Dec 2026: £3.41. */
+  offloadingHourlyRate: number;
+  /**
+   * Starters and leavers. Client, 1 Dec 2026: working days, leaving out weekends and public holidays
+   * (the public holidays are a list in Lists & Codes).
+   */
   proRataBasis: 'calendar_days' | 'working_days';
   /**
    * Earnings (by engine key) scaled by days worked for starters and leavers. The others are typed per run.
-   * TODO(client): which earnings are pro-rated? The old salary + allowance were, so Salary and Responsibility are.
+   * TODO(client): which earnings are pro-rated? The fixed ones (Salary, Responsibility, Call-out) are.
    */
   proRataEarningKeys: string[];
   /**
-   * On: tax, pension, community service and medical tax are calculated on all earnings.
+   * On: tax, pension, community service and medical tax are calculated on all earnings (client, 1 Dec 2026).
    * Off: only on the earnings in percentBaseEarningKeys.
-   * TODO(client): which earnings attract the percentage deductions? The questionnaire says "on all earnings".
+   * Staff past retirement age pay pension only: that is the employee's exemptFromTaxCommunityMedical tick.
    */
   deductionsApplyToAllEarnings: boolean;
-  /** Used when deductionsApplyToAllEarnings is off. Default: the two earnings on the sample sheet. */
+  /** Used when deductionsApplyToAllEarnings is off. Default: Salary and the fixed allowances. */
   percentBaseEarningKeys: string[];
   /**
    * TODO(client): is the 3% transfer commission a fixed rule? Seen in the sample sheet.
@@ -81,9 +106,12 @@ export interface PayrollSettings {
   /**
    * The month the tax year starts, 1 to 12. The client's tax year runs December to November, so 12.
    * Year-to-date totals on payslips restart from this month. The pay date decides which tax year a payslip is in.
+   * Client, 1 Dec 2026: year-to-date totals are wanted on payslips.
    * TODO(client): confirm the pay date (not the work period) decides the tax year.
    */
   taxYearStartMonth: number;
+  /** The dashboards' grand totals, in order. Each category belongs to exactly one group. */
+  totalsGroups: TotalsGroup[];
   salaryVoucher: {
     /**
      * The voucher year starts on this day each year ("MM-DD"). Default 1 December, the tax year.
@@ -101,9 +129,9 @@ export interface PayrollSettings {
 export interface LeaveSettings {
   /** Sick leave per leave year. Resets each year, never carried forward. */
   sickDays: number;
-  /** The leave year starts on this day each year ("MM-DD"). TODO(client): confirm 1 December. */
+  /** The leave year starts on this day each year ("MM-DD"). Client, 1 Dec 2026: 1 April to 31 March. */
   yearStart: string;
-  /** Most annual leave days carried into a new leave year. null = no cap. TODO(client): is there a cap? */
+  /** Most annual leave days carried into a new leave year. null = no cap. Client, 1 Dec 2026: 120. */
   carryForwardCapDays: number | null;
   /**
    * On: someone who starts during a leave year gets that year's annual leave in proportion to the days left,
@@ -113,18 +141,18 @@ export interface LeaveSettings {
 }
 
 // Expatriate and Contractor start with the same rules. They are separate so they can differ later.
-// TODO(client): do Expatriate and Contractor differ (pension, fees)?
+// TODO(client): do Expatriate and Contractor differ in any other way?
 const monthlyRules = (): CategoryRules => ({
-  // TODO(client): monthly hours assumed 4.33 weeks x 40. Only used when overtimeMode = 'hours'.
+  // TODO(client): monthly hours assumed 4.33 weeks x 40. Only used for overtime when the employee and department have none.
   standardHoursPerPeriod: 173,
   percent: [
-    // TODO(client): do Expatriate and Contractor staff pay pension? Unknown, so disabled by default.
+    // Client, 1 Dec 2026: Expatriate and Contractor staff do not pay pension. Kept, switched off.
     { code: 'pension', label: 'Employee pension', bps: 750, enabled: false, exemptable: false, employerBps: 750 },
   ],
   flat: [
     // TODO(client): is the Community Development Fee the same as Community Service (4101-1)?
     { code: 'cdf', label: 'Community Development Fee', amount: 1250, enabled: true, exemptable: false },
-    // TODO(client): who pays Heating Gas? Auto for Expatriate and Contractor; Government staff may have it as a recurring deduction.
+    // Client, 1 Dec 2026: Heating Gas applies only to Expatriate and Contractor staff.
     { code: 'heating_gas', label: 'Heating Gas', amount: 4000, enabled: true, exemptable: false },
   ],
   // The month's position in the voucher year, 1 to 12 (salaryVoucher.max).
@@ -135,7 +163,7 @@ const monthlyRules = (): CategoryRules => ({
 export const defaultSettings: PayrollSettings = {
   categories: {
     government: {
-      // TODO(client): 4 weeks x 40 hours assumed. Only used when overtimeMode = 'hours'.
+      // 4 weeks x 40 hours. Only used for overtime when the employee and department have no normal hours.
       standardHoursPerPeriod: 160,
       percent: [
         { code: 'tax', label: 'Income tax', bps: 1300, enabled: true, exemptable: true },
@@ -153,16 +181,22 @@ export const defaultSettings: PayrollSettings = {
     expatriate: monthlyRules(),
     contractor: monthlyRules(),
   },
-  overtimeMode: 'fixed',
+  overtimeMode: 'hours',
   overtime: { weekdayAndSaturdayBps: 15000, sundayAndHolidayBps: 20000 },
-  proRataBasis: 'calendar_days',
-  proRataEarningKeys: ['salary', 'responsibility'],
+  offloadingMode: 'hours',
+  offloadingHourlyRate: 341,
+  proRataBasis: 'working_days',
+  proRataEarningKeys: ['salary', 'responsibility', 'call_out'],
   deductionsApplyToAllEarnings: true,
-  percentBaseEarningKeys: ['salary', 'responsibility'],
+  percentBaseEarningKeys: ['salary', 'responsibility', 'call_out'],
   transferCommissionBps: 300,
   netChangeWarningBps: 1000,
-  leave: { sickDays: 25, yearStart: '12-01', carryForwardCapDays: null, proRataFirstYear: false },
+  leave: { sickDays: 25, yearStart: '04-01', carryForwardCapDays: 120, proRataFirstYear: false },
   taxYearStartMonth: 12,
+  totalsGroups: [
+    { label: 'Government Salaries', code: '6003', categories: ['government'] },
+    { label: 'Technical Cooperation Salaries', code: '6000', categories: ['expatriate', 'contractor'] },
+  ],
   salaryVoucher: { yearStart: '12-01', max: { government: 13, expatriate: 12, contractor: 12 } },
 };
 
@@ -199,6 +233,8 @@ export function withDefaults(saved: Partial<PayrollSettings>): PayrollSettings {
     leave,
     salaryVoucher: voucherWithDefaults(savedVoucher),
   };
+  // Added 1 Dec 2026. Settings saved before then paid Offloading as a typed amount, so they keep doing so.
+  if (saved.offloadingMode === undefined) merged.offloadingMode = 'fixed';
   // Renamed on 24 Nov 2026: deductionsApplyToOvertime became deductionsApplyToAllEarnings.
   if (saved.deductionsApplyToAllEarnings === undefined && typeof oldApplyToOvertime === 'boolean') {
     merged.deductionsApplyToAllEarnings = oldApplyToOvertime;

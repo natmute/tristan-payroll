@@ -4,7 +4,7 @@ import {
   calculatePayslip, SALARY_KEY,
   type EmployeeInput, type OvertimeKind, type PayLine, type PayslipResult, type RecurringDeductionInput,
 } from './calculate';
-import { DAY_MS, toUtc } from './dates';
+import { DAY_MS, toIso, toUtc } from './dates';
 import type { Category, PayrollSettings } from './settings';
 import type { SalaryVoucher } from './voucher';
 
@@ -35,6 +35,10 @@ export interface RunEmployee {
   employerPensionExempt: boolean;
   /** This run's earnings for a full period (the standing amounts, edited for this run if needed). */
   earnings: PayLine[];
+  /** Normal hours in a full period (employee, else department), for the overtime hourly rate. Null: the category's. */
+  normalHoursPerPeriod?: number | null;
+  /** Offloading hours this run (offloadingMode = 'hours'). */
+  offloadingHours?: number;
   exemptFromTaxCommunityMedical: boolean;
   startDate: string;
   endDate: string | null;
@@ -52,14 +56,18 @@ export interface RunLine {
 }
 
 /**
- * Days in an inclusive range. 'working_days' counts Monday to Friday.
- * TODO(client): public holidays are not excluded from working days. Confirm.
+ * Days in an inclusive range. 'working_days' counts Monday to Friday, leaving out public holidays
+ * (client, 1 Dec 2026). `publicHolidays` are "YYYY-MM-DD" dates from the list in Lists & Codes.
  */
-export function countDays(startIso: string, endIso: string, basis: PayrollSettings['proRataBasis']): number {
+export function countDays(
+  startIso: string, endIso: string, basis: PayrollSettings['proRataBasis'], publicHolidays: readonly string[] = [],
+): number {
+  const holidays = new Set(publicHolidays);
   let n = 0;
   for (let t = toUtc(startIso); t <= toUtc(endIso); t += DAY_MS) {
+    if (basis === 'calendar_days') { n++; continue; }
     const dow = new Date(t).getUTCDay();
-    if (basis === 'calendar_days' || (dow >= 1 && dow <= 5)) n++;
+    if (dow >= 1 && dow <= 5 && !holidays.has(toIso(t))) n++;
   }
   return n;
 }
@@ -82,11 +90,12 @@ export function deductionsDue(list: RunRecurringDeduction[], period: Period): Re
 
 /**
  * Turns employees into payslip lines for a period. Employees who started after the period ended,
- * or left before it began, are left out. Starters and leavers are paid by days worked.
+ * or left before it began, are left out. Starters and leavers are paid by days worked
+ * (on working days, public holidays are not counted).
  */
-export function buildRun(employees: RunEmployee[], period: Period, settings: PayrollSettings): RunLine[] {
+export function buildRun(employees: RunEmployee[], period: Period, settings: PayrollSettings, publicHolidays: readonly string[] = []): RunLine[] {
   if (period.end < period.start) throw new Error('Period end is before period start.');
-  const daysInPeriod = countDays(period.start, period.end, settings.proRataBasis);
+  const daysInPeriod = countDays(period.start, period.end, settings.proRataBasis, publicHolidays);
   if (daysInPeriod === 0) throw new Error('The period has no payable days.');
 
   const lines: RunLine[] = [];
@@ -96,7 +105,7 @@ export function buildRun(employees: RunEmployee[], period: Period, settings: Pay
 
     const from = e.startDate > period.start ? e.startDate : period.start;
     const to = e.endDate && e.endDate < period.end ? e.endDate : period.end;
-    const daysWorked = countDays(from, to, settings.proRataBasis);
+    const daysWorked = countDays(from, to, settings.proRataBasis, publicHolidays);
 
     const input: EmployeeInput = {
       category: e.category,
@@ -105,6 +114,8 @@ export function buildRun(employees: RunEmployee[], period: Period, settings: Pay
       employerPensionExempt: e.employerPensionExempt,
       recurringDeductions: deductionsDue(e.recurringDeductions, period),
       overtimeHours: e.overtimeHours,
+      normalHoursPerPeriod: e.normalHoursPerPeriod ?? null,
+      offloadingHours: e.offloadingHours,
       proRata: daysWorked < daysInPeriod ? { daysWorked, daysInPeriod } : undefined,
     };
     lines.push({ employeeId: e.id, departmentId: e.departmentId, input, result: calculatePayslip(input, settings) });
@@ -239,6 +250,7 @@ export function compareRuns(current: RunLine[], previous: RunLine[], thresholdBp
     if (carriedIn(p) !== carriedIn(c) || carriedOut(p) !== carriedOut(c)) reasons.push('carried-forward deductions');
     if (!!p.input.proRata !== !!c.input.proRata) reasons.push(c.input.proRata ? 'part period' : 'back to a full period');
     if (JSON.stringify(p.input.overtimeHours ?? []) !== JSON.stringify(c.input.overtimeHours ?? [])) reasons.push('overtime hours changed');
+    if ((p.input.offloadingHours ?? 0) !== (c.input.offloadingHours ?? 0)) reasons.push('offloading hours changed');
     if (p.input.exemptFromTaxCommunityMedical !== c.input.exemptFromTaxCommunityMedical) reasons.push('exemption changed');
     if (reasons.length === 0) reasons.push('rates or settings changed');
 
