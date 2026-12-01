@@ -3,7 +3,11 @@ import { leaveBalance, type LeaveBalance, type LeaveSettings } from '@tristan/pa
 import { db } from './supabase';
 import { fetchAll } from './fetchAll';
 
-type Emp = { id: string; start_date: string; leave_tiers: { name: string; annual_days: number } | null };
+type Emp = {
+  id: string; start_date: string;
+  leave_tiers: { name: string; annual_days: number; promote_after_years: number | null; promote_to_tier_id: string | null } | null;
+};
+type Tier = { id: string; annual_days: number };
 type Bal = { employee_id: string; carried_forward_days: number | string; carried_into_year: string; leave_in_lieu_days: number | string };
 type Taken = { employee_id: string; taken_on: string; days: number | string; leave_reasons: { counts_against: 'annual' | 'sick' | 'none' } | null };
 
@@ -16,9 +20,9 @@ export type EmployeeLeave = { tier: string; balance: LeaveBalance };
 export async function loadLeaveBalances(settings: LeaveSettings, asOf: string, employeeIds?: string[]) {
   const supabase = db();
   const ids = employeeIds ?? null;
-  const [emps, bals, taken] = await Promise.all([
+  const [emps, bals, taken, tiers] = await Promise.all([
     fetchAll<Emp>((a, b) => {
-      const q = supabase.from('employees').select('id, start_date, leave_tiers(name, annual_days)');
+      const q = supabase.from('employees').select('id, start_date, leave_tiers(name, annual_days, promote_after_years, promote_to_tier_id)');
       return (ids ? q.in('id', ids) : q).range(a, b).returns<Emp[]>();
     }),
     fetchAll<Bal>((a, b) => {
@@ -29,12 +33,20 @@ export async function loadLeaveBalances(settings: LeaveSettings, asOf: string, e
       const q = supabase.from('leave_taken').select('employee_id, taken_on, days, leave_reasons(counts_against)');
       return (ids ? q.in('employee_id', ids) : q).range(a, b).returns<Taken[]>();
     }),
+    supabase.from('leave_tiers').select('id, annual_days').returns<Tier[]>().then((r) => {
+      if (r.error) throw new Error(r.error.message);
+      return r.data ?? [];
+    }),
   ]);
   const out = new Map<string, EmployeeLeave>();
   for (const e of emps) {
     const bal = bals.find((b) => b.employee_id === e.id);
+    // The tier moves up after some years of service (Lists & Codes): New Recruit to Standard after 5 years.
+    const t = e.leave_tiers;
+    const to = t?.promote_after_years && t.promote_to_tier_id ? tiers.find((x) => x.id === t.promote_to_tier_id) : undefined;
     const balance = leaveBalance({
-      annualDaysPerYear: e.leave_tiers?.annual_days ?? 0,
+      annualDaysPerYear: t?.annual_days ?? 0,
+      promotion: to && t?.promote_after_years ? { afterYears: t.promote_after_years, annualDaysPerYear: to.annual_days } : null,
       startDate: e.start_date,
       carriedForwardDays: bal ? Number(bal.carried_forward_days) : 0,
       // No balance row yet: start counting from the current leave year with nothing carried in.

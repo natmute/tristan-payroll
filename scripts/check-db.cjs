@@ -59,7 +59,8 @@ const id = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
   ok('spread over >=10 departments', +(await q('select count(distinct department_id) n from employees'))[0].n >= 10);
   ok('every employee has grade, tier and department', +(await q('select count(*) n from employees where pay_grade_id is null or department_id is null'))[0].n === 0);
   ok('all deduction kinds used except auto-only', +(await q(`select count(distinct t.id) n from recurring_deductions r join deduction_types t on t.id = r.deduction_type_id`))[0].n >= 12);
-  ok('no recurring deduction uses an auto-only type', +(await q(`select count(*) n from recurring_deductions r join deduction_types t on t.id = r.deduction_type_id where t.kind = 'auto'`))[0].n === 0);
+  // Active ones only: a Government employee's Heating Gas row is kept, inactive, since Heating Gas became auto-only (1 Dec 2026).
+  ok('no active recurring deduction uses an auto-only type', +(await q(`select count(*) n from recurring_deductions r join deduction_types t on t.id = r.deduction_type_id where r.active and t.kind = 'auto'`))[0].n === 0);
 
   // The 7 Telecommunications fixtures: salary, Call-out (old "Allow"), and recurring deductions before commission.
   const fx = await q(`

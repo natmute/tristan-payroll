@@ -12,27 +12,31 @@ const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 
 export const monthDayLabel = (md: string) => `${Number(md.slice(3))} ${MONTHS[Number(md.slice(0, 2)) - 1]}`;
 const days = (n: number) => `${n} day${n === 1 ? '' : 's'}`;
 
-/** The leave rules in force, with the client questions still open beside the settings they affect. */
+/**
+ * The leave rules in force (settings), with any client question still open beside the rule it affects.
+ * Client, 1 Dec 2026: leave year 1 April to 31 March, carry-forward capped at 120 days, New Recruit to Standard after
+ * 5 years, deputies and assistants on the HOD tier, Leave in Lieu "hours/days".
+ */
 export function LeaveRules({ settings }: { settings: PayrollSettings }) {
   const l = settings.leave;
   return (
     <ul className="space-y-1.5 text-sm text-slate-700">
-      <li>Annual leave per year comes from each person&apos;s leave tier (New Recruit, Standard, HOD). Unused days carry into the next leave year.</li>
       <li>
-        Leave year starts on <strong>{monthDayLabel(l.yearStart)}</strong>{' '}
-        {/* TODO(client): confirm the leave year starts on 1 December, with the tax year. */}
-        <Chip tone="amber">TODO(client): confirm the leave year start</Chip>
+        Annual leave per year comes from each person&apos;s leave tier (Lists &amp; Codes). Deputies and assistants are on the
+        HOD tier. A tier can move up by itself: New Recruit becomes Standard after 5 years of service, from the leave year
+        in which the 5 years are completed.{' '}
+        {/* TODO(client): from that leave year (current), the next one, or pro-rata from the anniversary? */}
+        <Chip tone="amber">To confirm: from which leave year</Chip>
       </li>
+      <li>Leave year starts on <strong>{monthDayLabel(l.yearStart)}</strong>.</li>
       <li>
-        Carried-forward annual leave: <strong>{l.carryForwardCapDays === null ? 'no cap' : `at most ${days(l.carryForwardCapDays)}`}</strong>{' '}
-        {/* TODO(client): is there a cap on carried-forward annual leave? */}
-        <Chip tone="amber">TODO(client): is there a cap?</Chip>
+        Unused annual leave carries into the next leave year, <strong>{l.carryForwardCapDays === null ? 'with no cap' : `up to ${days(l.carryForwardCapDays)}`}</strong>.
       </li>
       <li>Sick leave: <strong>{days(l.sickDays)}</strong> a year. It resets each leave year and is never carried forward.</li>
       <li>
-        Leave in Lieu is a number of days entered by an administrator. It does not change pay.{' '}
-        {/* TODO(client): Leave in Lieu as days or a £ payout? */}
-        <Chip tone="amber">TODO(client): days or a £ payout?</Chip>
+        Leave in Lieu is entered by an administrator, in days. It does not change pay.{' '}
+        {/* TODO(client): the client answered "Hours/days". Recorded in days; if hours, how many make a day? */}
+        <Chip tone="amber">To confirm: hours or days</Chip>
       </li>
     </ul>
   );
@@ -50,6 +54,13 @@ export function BalanceFigures({ balance, tier }: { balance: LeaveBalance; tier:
   return (
     <dl className="divide-y divide-slate-100 text-sm">
       {row(`Annual entitlement (${tier})`, days(annual.entitlement))}
+      {balance.promotion && (
+        <div className="py-1 text-xs text-slate-600">
+          {balance.promotion.on <= balance.leaveYear.end
+            ? `Tier moved up by length of service (anniversary ${ukDate(balance.promotion.on)}): ${days(balance.promotion.annualDaysPerYear)} a year from this leave year.`
+            : `Moves up to ${days(balance.promotion.annualDaysPerYear)} a year from the leave year that includes ${ukDate(balance.promotion.on)} (length of service).`}
+        </div>
+      )}
       {row('Carried forward from earlier years', days(annual.broughtForward))}
       {row('Annual leave taken this year', days(annual.taken))}
       {row('Annual leave balance', <span className={annual.remaining < 0 ? 'text-red-800' : ''}>{days(annual.remaining)}</span>, true)}
@@ -82,7 +93,7 @@ export function RecordLeaveForm({
           hint="The first day of the leave." />
         <TextField label="Days" name="days" id={`${idPrefix}-days`} required inputMode="decimal" placeholder="1"
           hint="Whole or half days." />
-        {/* TODO(client): Paul will send the leave reason codes. */}
+        {/* Client, 1 Dec 2026: leave reasons have no codes; leave falls under the department's salary code. */}
         <SelectField label="Reason" name="leave_reason_id" id={`${idPrefix}-reason`} required placeholder="Choose..."
           options={reasons.map((r) => ({ value: r.id, label: r.name }))} />
         <TextField label="Note (optional)" name="note" id={`${idPrefix}-note`} />

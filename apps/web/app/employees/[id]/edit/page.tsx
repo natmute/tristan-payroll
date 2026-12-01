@@ -2,6 +2,8 @@ import { notFound } from 'next/navigation';
 import { db } from '@/lib/supabase';
 import { fullName } from '@/lib/format';
 import { loadReference } from '@/lib/reference';
+import { loadSettings } from '@/lib/payroll';
+import { hoursPaidEarnings } from '@/lib/runEntry';
 import { StaffOnly } from '@/components/StaffOnly';
 import { Card, ErrorBox, PageTitle } from '@/components/ui';
 import { EmployeeForm, type EmployeeValues } from '../../EmployeeForm';
@@ -13,9 +15,9 @@ export default async function EditEmployeePage({ params }: { params: Promise<{ i
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const supabase = db();
-  let ref;
+  let ref, settings;
   try {
-    ref = await loadReference();
+    [ref, settings] = await Promise.all([loadReference(), loadSettings()]);
   } catch (e) {
     return <ErrorBox message={(e as Error).message} />;
   }
@@ -37,6 +39,7 @@ export default async function EditEmployeePage({ params }: { params: Promise<{ i
           earnings={Object.fromEntries((earnings.data ?? []).map((r) => [r.earning_type_id, Number(r.amount)]))}
           lists={ref}
           cancelHref={`/employees/${id}`}
+          hoursPaid={hoursPaidEarnings(settings)}
         />
       </Card>
     </StaffOnly>

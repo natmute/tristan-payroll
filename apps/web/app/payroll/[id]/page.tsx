@@ -267,7 +267,8 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
             {rules.percent.map((r) => <li key={r.code}>{r.label}: {pct(r.bps)} {r.enabled ? '' : '(off)'}{r.employerBps ? `, employer ${pct(r.employerBps)}` : ''}</li>)}
             {rules.flat.map((f) => <li key={f.code}>{f.label}: {gbp(f.amount)} {f.enabled ? '' : '(off)'}</li>)}
             <li>Overtime: {settings.overtimeMode === 'fixed' ? 'a fixed amount (hours do not change pay)' : `from hours, ${pct(settings.overtime.weekdayAndSaturdayBps)} weekdays and Saturdays, ${pct(settings.overtime.sundayAndHolidayBps)} Sundays and public holidays`}</li>
-            <li>Part periods: by {settings.proRataBasis === 'calendar_days' ? 'calendar' : 'working'} days</li>
+            <li>Offloading: {settings.offloadingMode === 'fixed' ? 'a fixed amount' : `from hours, ${gbp(settings.offloadingHourlyRate)} an hour`}</li>
+            <li>Part periods: by {settings.proRataBasis === 'calendar_days' ? 'calendar days' : 'working days, leaving out public holidays'}</li>
             <li>Percentage deductions apply to: {settings.deductionsApplyToAllEarnings ? 'all earnings' : 'some earnings only'}</li>
             <li>Transfer commission: {pct(settings.transferCommissionBps)}</li>
             <li>Salary Voucher: 1 to {settings.salaryVoucher.max[run.category]}</li>

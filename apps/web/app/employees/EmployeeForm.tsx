@@ -21,7 +21,7 @@ const usable = <T extends { id: string; active: boolean }>(list: T[], chosen: st
   list.filter((x) => x.active || x.id === chosen);
 
 export function EmployeeForm({
-  action, initial, earnings, lists, cancelHref,
+  action, initial, earnings, lists, cancelHref, hoursPaid = [],
 }: {
   action: (fd: FormData) => Promise<ActionResult>;
   initial?: EmployeeValues;
@@ -29,6 +29,8 @@ export function EmployeeForm({
   earnings?: Record<string, number>;
   lists: Pick<Reference, 'departments' | 'grades' | 'tiers' | 'earningTypes'>;
   cancelHref: string;
+  /** Engine keys of earnings paid from hours entered on each run (hoursPaidEarnings): no standing amount is typed for them. */
+  hoursPaid?: string[];
 }) {
   const isNew = !initial;
   const standard = lists.tiers.find((t) => t.name === 'Standard') ?? lists.tiers[0];
@@ -45,13 +47,13 @@ export function EmployeeForm({
           options={Object.entries(CATEGORY_LABELS).map(([value, label]) => ({ value, label }))} />
         <SelectField label="Department" name="department_id" required defaultValue={initial?.department_id} placeholder="Choose..."
           options={usable(lists.departments, initial?.department_id).map((d) => ({ value: d.id, label: deptLabel(d) }))} />
-        {/* TODO(client): is there a salary scale per grade? The grade is a label only and does not set the salary. */}
+        {/* Client, 1 Dec 2026: grades are labels only; they do not set the salary. */}
         <SelectField label="Pay grade" name="pay_grade_id" defaultValue={initial?.pay_grade_id} placeholder="None"
           hint="A label only: it does not set the salary."
           options={usable(lists.grades, initial?.pay_grade_id).map((g) => ({ value: g.id, label: gradeLabel(g) }))} />
-        {/* TODO(client): should the tier move from New Recruit to Standard after 5 years? Do deputies and assistants count as HOD? */}
+        {/* Client, 1 Dec 2026: New Recruit moves to Standard after 5 years (set on the tier in Lists & Codes); deputies and assistants take the HOD tier. */}
         <SelectField label="Leave tier" name="leave_tier_id" required defaultValue={initial?.leave_tier_id ?? standard?.id}
-          hint="Chosen by hand. It does not change automatically."
+          hint="New Recruit moves up to Standard by itself after 5 years of service. Deputies and assistants take the HOD tier."
           options={usable(lists.tiers, initial?.leave_tier_id).map((t) => ({ value: t.id, label: tierLabel(t) }))} />
         <TextField label="Start date" name="start_date" type="date" defaultValue={initial?.start_date} required />
         <TextField label="End date" name="end_date" type="date" defaultValue={initial?.end_date}
@@ -61,7 +63,12 @@ export function EmployeeForm({
       <h2 className="mb-1 mt-6 font-semibold text-primary-900">Standing earnings per pay period</h2>
       <p className="mb-3 text-xs text-slate-500">Each payroll run starts from these amounts. They can be changed for one run on the run&apos;s entry screen.</p>
       <div className="grid gap-4 sm:grid-cols-2">
-        {lists.earningTypes.filter((t) => t.active).map((t) => {
+        {lists.earningTypes.filter((t) => t.active && t.engine_key && hoursPaid.includes(t.engine_key)).map((t) => (
+          <p key={t.id} className="text-sm text-slate-600 sm:col-span-2">
+            <strong className="font-medium text-slate-800">{t.name}:</strong> paid from the hours entered on each payroll run, so there is no standing amount.
+          </p>
+        ))}
+        {lists.earningTypes.filter((t) => t.active && !(t.engine_key && hoursPaid.includes(t.engine_key))).map((t) => {
           const amount = earnings?.[t.id] ?? 0;
           const isSalary = t.engine_key === 'salary';
           return (
@@ -77,7 +84,7 @@ export function EmployeeForm({
       <div className="grid gap-4 sm:grid-cols-2">
         <TextField label="Working hours per pay period" name="working_hours_per_period" numeric
           defaultValue={initial?.working_hours_per_period === null || initial?.working_hours_per_period === undefined ? '' : String(Number(initial.working_hours_per_period))}
-          placeholder="160" hint="Information only: hours do not change pay while overtime is a fixed amount." />
+          placeholder="138" hint="The normal hours for the overtime hourly rate (salary / these hours). Blank: the department's normal hours. Cleaners have their own." />
         <div className="pt-6">
           <CheckField label="Locked" name="hours_locked" defaultChecked={initial?.hours_locked}
             hint="Locked: these hours fill every payroll run and cannot be changed during the run. Unlocked: hours are entered each run." />
@@ -85,9 +92,10 @@ export function EmployeeForm({
       </div>
 
       <div className="mt-6 space-y-3">
-        <CheckField label="Exempt from tax, community service and medical tax (pays pension only)" name="exempt"
+        {/* Client, 1 Dec 2026: staff past retirement age pay pension only. TODO(client): the retirement age; ticked by hand for now. */}
+        <CheckField label="Reached retirement age: pays pension only" name="exempt"
           defaultChecked={initial?.exempt_from_tax_community_medical}
-          hint="Needs client confirmation: the rule behind this exemption is not yet known." />
+          hint="No income tax, community service, medical tax or Disaster Fund. Ticked by hand: the retirement age is still to be confirmed." />
         <CheckField label="Active" name="active" defaultChecked={initial?.active ?? true} />
       </div>
     </ActionForm>

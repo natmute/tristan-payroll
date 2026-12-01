@@ -38,8 +38,9 @@ function readEmployee(fd: FormData, ref: Reference) {
   const locked = checked(fd, 'hours_locked');
   if (locked && hours.value === null) throw new FormError('Enter the working hours before locking them.');
 
-  // Standing earnings: one amount per active earning type. Salary is typed by hand and required.
-  const earnings = ref.earningTypes.filter((t) => t.active).map((t) => {
+  // Standing earnings: one amount per active earning type on the form. Salary is typed by hand and required.
+  // Earnings paid from hours (Overtime, Offloading) have no box on the form, so any stored amount is left alone.
+  const earnings = ref.earningTypes.filter((t) => t.active && (t.engine_key === 'salary' || fd.has(`earning_${t.id}`))).map((t) => {
     const raw = text(fd, `earning_${t.id}`);
     if (t.engine_key === 'salary' && !raw) throw new FormError('Salary is required.');
     return { earning_type_id: t.id, name: t.name, amount: pence(raw || '0', t.name, { allowZero: true }) };

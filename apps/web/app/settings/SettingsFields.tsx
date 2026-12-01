@@ -52,7 +52,7 @@ function CategoryCard({ cat, s }: { cat: Category; s: PayrollSettings }) {
             )}
             <Check name={`on__${cat}__${p.code}`} label="On" on={p.enabled} />
             <Check name={`exempt__${cat}__${p.code}`} label="Not charged to exempt employees" on={p.exemptable} />
-            {cat !== 'government' && p.code === 'pension' && <Confirm />}
+            {cat !== 'government' && p.code === 'pension' && <span className="text-xs text-slate-500">Off: Expatriate and Contractor staff do not pay pension.</span>}
           </div>
         ))}
         {rules.flat.map((f) => (
@@ -61,14 +61,16 @@ function CategoryCard({ cat, s }: { cat: Category; s: PayrollSettings }) {
             <Num name={`flat__${cat}__${f.code}`} label={`${f.label} amount`} value={formatPounds(f.amount)} prefix="£" />
             <Check name={`flaton__${cat}__${f.code}`} label="On" on={f.enabled} />
             <Check name={`flatexempt__${cat}__${f.code}`} label="Not charged to exempt employees" on={f.exemptable} />
-            {(f.code === 'disaster' || f.code === 'heating_gas' || f.code === 'cdf') && <Confirm />}
+            {(f.code === 'disaster' || f.code === 'cdf') && <Confirm />}
           </div>
         ))}
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
           <span className="w-44 text-sm font-medium">Standard hours per period</span>
           <Num name={`hours__${cat}`} label="Standard hours per period" value={String(rules.standardHoursPerPeriod)} />
-          <span className="text-xs text-slate-500">Used for the overtime hourly rate when overtime is paid from hours.</span>
-          <Confirm />
+          <span className="text-xs text-slate-500">
+            For the overtime hourly rate only when neither the employee nor their department has normal hours of its own.
+          </span>
+          {cat !== 'government' && <Confirm />}
         </div>
         {rules.voucher.basis === 'cycle' ? (
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
@@ -100,11 +102,33 @@ export function SettingsFields({ s }: { s: PayrollSettings }) {
             <option value="fixed">As a fixed amount typed per employee (hours do not change pay)</option>
             <option value="hours">From hours worked, using the multipliers below</option>
           </select>
-          <Confirm />
         </div>
+        <p className="mb-3 text-xs text-slate-500">
+          From hours: the hourly rate is the salary for the period divided by the normal hours (the employee&apos;s own, else the
+          department&apos;s in Lists &amp; Codes, else the category&apos;s standard hours above).{' '}
+          {/* TODO(client): confirm the hourly rate is the period salary divided by the normal hours. */}
+          <Confirm>To confirm: hourly rate</Confirm>
+        </p>
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
           <span>Weekdays and Saturdays <Num name="ot_weekday" label="Overtime multiplier weekdays and Saturdays" value={mult(s.overtime.weekdayAndSaturdayBps)} suffix="x" /></span>
           <span>Sundays and public holidays <Num name="ot_sunday" label="Overtime multiplier Sundays and public holidays" value={mult(s.overtime.sundayAndHolidayBps)} suffix="x" /></span>
+        </div>
+      </Card>
+
+      <Card>
+        <h3 className="mb-3 text-base font-semibold text-primary-900">Offloading</h3>
+        <div className="mb-3 flex flex-wrap items-center gap-3 text-sm">
+          <label htmlFor="offloadingMode" className="w-72">Offloading is paid</label>
+          <select id="offloadingMode" name="offloadingMode" defaultValue={s.offloadingMode} className="rounded border border-slate-300 bg-white px-2 py-1">
+            <option value="hours">From offloading hours entered on each run, at the rate below</option>
+            <option value="fixed">As a fixed amount typed per employee</option>
+          </select>
+        </div>
+        <div className="flex flex-wrap items-center gap-3 text-sm">
+          <span className="w-72">Offloading rate per hour</span>
+          <Num name="offloadingHourlyRate" label="Offloading rate per hour" value={formatPounds(s.offloadingHourlyRate)} prefix="£" />
+          {/* TODO(client): is the offloading rate the same for everyone? */}
+          <Confirm>To confirm: same rate for everyone</Confirm>
         </div>
       </Card>
 
@@ -115,9 +139,9 @@ export function SettingsFields({ s }: { s: PayrollSettings }) {
             <label htmlFor="proRataBasis" className="w-72">Part periods (starters and leavers) are counted by</label>
             <select id="proRataBasis" name="proRataBasis" defaultValue={s.proRataBasis} className="rounded border border-slate-300 bg-white px-2 py-1">
               <option value="calendar_days">Calendar days</option>
-              <option value="working_days">Working days (Monday to Friday)</option>
+              <option value="working_days">Working days (Monday to Friday, leaving out public holidays)</option>
             </select>
-            <Confirm />
+            <span className="text-xs text-slate-500">Public holidays are kept in Lists &amp; Codes.</span>
           </div>
           <div className="flex flex-wrap items-center gap-3">
             <label htmlFor="taxYearStartMonth" className="w-72">Tax year starts in</label>
@@ -127,11 +151,12 @@ export function SettingsFields({ s }: { s: PayrollSettings }) {
               ))}
             </select>
             <span className="text-xs text-slate-500">year-to-date totals on payslips restart then</span>
-            <Confirm />
+            {/* TODO(client): does the pay date (not the work period) decide the tax year? */}
+            <Confirm>To confirm: by pay date</Confirm>
           </div>
           <div className="flex flex-wrap items-center gap-3">
-            <Check name="deductionsApplyToAllEarnings" label="Tax, pension, community service and medical tax apply to all four earnings (off: Salary and Responsibility Allowance only)" on={s.deductionsApplyToAllEarnings} />
-            <Confirm />
+            <Check name="deductionsApplyToAllEarnings" label="Tax, pension, community service and medical tax apply to all earnings (off: Salary, Responsibility and Call-out only)" on={s.deductionsApplyToAllEarnings} />
+            <span className="text-xs text-slate-500">Staff past retirement age pay pension only: a tick on the employee record.</span>
           </div>
           <div className="flex flex-wrap items-center gap-3">
             <span className="w-72">Transfer commission</span>
@@ -159,7 +184,23 @@ export function SettingsFields({ s }: { s: PayrollSettings }) {
             ))}
             <Confirm />
           </div>
-          <p className="text-xs text-slate-500">Rounding is to the nearest penny, half up. Recurring deductions larger than net pay are capped and the rest carries forward.</p>
+          <p className="text-xs text-slate-500">Rounding is to the nearest penny, half up. Recurring deductions larger than net pay (rare) are capped and the rest carries forward.</p>
+        </div>
+      </Card>
+
+      <Card>
+        <h3 className="mb-1 text-base font-semibold text-primary-900">Grand totals on the dashboards</h3>
+        <p className="mb-3 text-xs text-slate-500">Each grand total adds up the categories shown beside it. The name and code can be changed.</p>
+        <div className="space-y-2 text-sm">
+          {s.totalsGroups.map((g, i) => (
+            <div key={i} className="flex flex-wrap items-center gap-3">
+              <input name={`group_label__${i}`} aria-label={`Grand total ${i + 1} name`} defaultValue={g.label}
+                className="w-72 rounded border border-slate-300 bg-white px-2 py-1 text-sm" />
+              <span className="flex items-center gap-1">Code <input name={`group_code__${i}`} aria-label={`Grand total ${i + 1} code`} defaultValue={g.code}
+                className="w-24 rounded border border-slate-300 bg-white px-2 py-1 text-sm" /></span>
+              <span className="text-xs text-slate-500">{g.categories.map((c) => CATEGORY_LABELS[c]).join(' and ')}</span>
+            </div>
+          ))}
         </div>
       </Card>
 
@@ -167,14 +208,10 @@ export function SettingsFields({ s }: { s: PayrollSettings }) {
       <Card>
         <h3 className="mb-3 text-base font-semibold text-primary-900">Leave</h3>
         <div className="space-y-2 text-sm">
-          <p className="text-xs text-slate-500">Annual leave days come from the leave tiers (New Recruit, Standard, HOD) in Lists &amp; Codes.</p>
+          <p className="text-xs text-slate-500">Annual leave days come from the leave tiers in Lists &amp; Codes, where a tier can move up after years of service (New Recruit to Standard after 5 years).</p>
           <div>Sick leave <Num name="leave_sick" label="Sick leave days" value={String(s.leave.sickDays)} suffix="days" /> a year, never carried forward</div>
-          <div>Leave year starts on <Num name="leave_year_start" label="Leave year start" value={s.leave.yearStart} /> (MM-DD){' '}
-            {/* TODO(client): confirm the leave year starts on 1 December, with the tax year. */}
-            <Confirm>TODO(client): confirm the leave year start</Confirm></div>
-          <div>Most annual leave days carried into a new year <Num name="leave_cap" label="Most annual leave days carried forward" value={s.leave.carryForwardCapDays === null ? '' : String(s.leave.carryForwardCapDays)} suffix="days (empty: no cap)" />{' '}
-            {/* TODO(client): is there a cap on carried-forward annual leave? */}
-            <Confirm>TODO(client): is there a cap?</Confirm></div>
+          <div>Leave year starts on <Num name="leave_year_start" label="Leave year start" value={s.leave.yearStart} /> (MM-DD, for example 04-01 for 1 April)</div>
+          <div>Most annual leave days carried into a new year <Num name="leave_cap" label="Most annual leave days carried forward" value={s.leave.carryForwardCapDays === null ? '' : String(s.leave.carryForwardCapDays)} suffix="days (empty: no cap)" /></div>
           <div className="flex flex-wrap items-center gap-3"><Check name="leave_prorata" label="A starter's first year of annual leave is in proportion to the days left" on={s.leave.proRataFirstYear} />{' '}
             {/* TODO(client): does a starter get a pro-rated first leave year? */}
             <Confirm>TODO(client): pro-rata for starters?</Confirm></div>

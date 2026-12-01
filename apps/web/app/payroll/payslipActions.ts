@@ -52,8 +52,9 @@ export async function savePayslip(lineId: string): Promise<ActionResult> {
 
 /**
  * Send email: the PDF as an attachment to the personal email on file. With no email on file, staff may type an address
- * for this one send (it is not saved on the employee). STUB: nothing is sent until the email provider is chosen.
- * TODO(client): email provider and sender address.
+ * for this one send (it is not saved on the employee). STUB: nothing is sent until the email service is connected.
+ * The sender is PAYSLIP_EMAIL_FROM (client, 1 Dec 2026: finance@tdc-gov.com).
+ * TODO(client): which email service hosts that mailbox (for example Microsoft 365 or Google Workspace)?
  */
 export async function sendPayslip(lineId: string, fd: FormData): Promise<ActionResult> {
   return run(async () => {
@@ -69,8 +70,9 @@ export async function sendPayslip(lineId: string, fd: FormData): Promise<ActionR
     const pdf = await renderPayslipPdf(data); // the attachment a real send would carry
     await logAction('payslip.email', 'payslip', lineId, {
       employee: data.employee.name, salary_voucher: data.salaryVoucher, pay_date: data.payDate,
+      from: process.env.PAYSLIP_EMAIL_FROM || null,
       to, address: onFile ? 'on file' : 'typed for this send only', attachment_bytes: pdf.length,
-      delivery: 'stub: nothing was sent (email provider not chosen yet)',
+      delivery: 'stub: nothing was sent (email service not connected yet)',
     });
   });
 }

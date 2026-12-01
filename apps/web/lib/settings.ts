@@ -58,6 +58,15 @@ export function applyForm(base: PayrollSettings, fd: FormData): PayrollSettings 
   next.overtimeMode = mode;
   next.overtime.weekdayAndSaturdayBps = scaled(text(fd, 'ot_weekday'), 10_000, 'Overtime multiplier (weekdays and Saturdays)', 50_000);
   next.overtime.sundayAndHolidayBps = scaled(text(fd, 'ot_sunday'), 10_000, 'Overtime multiplier (Sundays and public holidays)', 50_000);
+  const offloading = text(fd, 'offloadingMode');
+  if (offloading !== 'fixed' && offloading !== 'hours') throw new FormError('Choose how offloading is paid.');
+  next.offloadingMode = offloading;
+  next.offloadingHourlyRate = pence(text(fd, 'offloadingHourlyRate'), 'Offloading rate per hour', { allowZero: true });
+  next.totalsGroups = next.totalsGroups.map((g, i) => {
+    const label = text(fd, `group_label__${i}`).trim();
+    if (!label) throw new FormError(`Grand total ${i + 1} needs a name.`);
+    return { ...g, label, code: text(fd, `group_code__${i}`).trim() };
+  });
   const basis = text(fd, 'proRataBasis');
   if (basis !== 'calendar_days' && basis !== 'working_days') throw new FormError('Choose how part periods are counted.');
   next.proRataBasis = basis;
@@ -116,6 +125,12 @@ export function describeChanges(before: PayrollSettings, after: PayrollSettings)
   if (before.overtimeMode !== after.overtimeMode) out.push(`Overtime paid ${before.overtimeMode === 'fixed' ? 'as a fixed amount' : 'from hours'} to ${after.overtimeMode === 'fixed' ? 'as a fixed amount' : 'from hours'}`);
   if (before.overtime.weekdayAndSaturdayBps !== after.overtime.weekdayAndSaturdayBps) out.push(`Overtime weekdays and Saturdays ${mult(before.overtime.weekdayAndSaturdayBps)} to ${mult(after.overtime.weekdayAndSaturdayBps)}`);
   if (before.overtime.sundayAndHolidayBps !== after.overtime.sundayAndHolidayBps) out.push(`Overtime Sundays and public holidays ${mult(before.overtime.sundayAndHolidayBps)} to ${mult(after.overtime.sundayAndHolidayBps)}`);
+  if (before.offloadingMode !== after.offloadingMode) out.push(`Offloading paid ${before.offloadingMode === 'fixed' ? 'as a fixed amount' : 'from hours'} to ${after.offloadingMode === 'fixed' ? 'as a fixed amount' : 'from hours'}`);
+  if (before.offloadingHourlyRate !== after.offloadingHourlyRate) out.push(`Offloading rate per hour ${gbp(before.offloadingHourlyRate)} to ${gbp(after.offloadingHourlyRate)}`);
+  after.totalsGroups.forEach((g, i) => {
+    const b = before.totalsGroups[i];
+    if (b && (b.label !== g.label || b.code !== g.code)) out.push(`Grand total "${b.label}" (${b.code}) to "${g.label}" (${g.code})`);
+  });
   if (before.proRataBasis !== after.proRataBasis) out.push(`Part periods counted by ${before.proRataBasis === 'calendar_days' ? 'calendar' : 'working'} days to ${after.proRataBasis === 'calendar_days' ? 'calendar' : 'working'} days`);
   if (before.deductionsApplyToAllEarnings !== after.deductionsApplyToAllEarnings) out.push(`Percentage deductions on all earnings: ${onOff(before.deductionsApplyToAllEarnings)} to ${onOff(after.deductionsApplyToAllEarnings)}`);
   if (before.taxYearStartMonth !== after.taxYearStartMonth) out.push(`Tax year starts in month ${before.taxYearStartMonth} to month ${after.taxYearStartMonth}`);

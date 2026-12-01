@@ -6,6 +6,7 @@ import { BalanceFigures, LeaveEntries, LeaveRules, LieuForm, RecordLeaveForm } f
 import { db } from '@/lib/supabase';
 import { isAdmin } from '@/lib/role';
 import { loadRunEmployees, loadSettings } from '@/lib/payroll';
+import { hoursPaidEarnings } from '@/lib/runEntry';
 import { loadReference, gradeLabel, isPickable, tierLabel } from '@/lib/reference';
 import { CATEGORY_LABELS, deptLabel, fullName, gbp, ukDate } from '@/lib/format';
 import { StaffOnly } from '@/components/StaffOnly';
@@ -66,6 +67,11 @@ export default async function EmployeePage({ params }: { params: Promise<{ id: s
   const deductions = (deds.data ?? []).sort((a, b) => (typeOf.get(a.deduction_type_id)?.display_order ?? 0) - (typeOf.get(b.deduction_type_id)?.display_order ?? 0));
   const runEmp = forRun.employees.find((x) => x.id === id);
   const hours = e.working_hours_per_period === null ? null : Number(e.working_hours_per_period);
+  const fromHours = hoursPaidEarnings(settings);
+  // The normal hours behind the overtime hourly rate: the employee's own, else the department's, else the category setting.
+  const deptHours = dept?.normal_hours_per_period == null ? null : Number(dept.normal_hours_per_period);
+  const rateHours = hours ?? deptHours ?? settings.categories[e.category].standardHoursPerPeriod;
+  const rateSource = hours !== null ? 'their own working hours' : deptHours !== null ? 'the department\'s normal hours' : 'the setting for the category';
 
   // Leave for the current leave year. Every figure comes from the engine's leaveBalance.
   const leaveYear = yearContaining(new Date().toISOString().slice(0, 10), settings.leave.yearStart);
@@ -116,13 +122,13 @@ export default async function EmployeePage({ params }: { params: Promise<{ id: s
             <Field label="Start date">{ukDate(e.start_date)}</Field>
             <Field label="End date">{ukDate(e.end_date)}</Field>
             <Field label="Personal email">{e.personal_email ?? <span className="text-amber-800">None: download and hand out payslips</span>}</Field>
-            <Field label="Exempt from tax, community service and medical tax">
-              {e.exempt_from_tax_community_medical ? <Chip tone="amber">Yes (pension only)</Chip> : 'No'}
+            <Field label="Reached retirement age">
+              {e.exempt_from_tax_community_medical ? <Chip tone="amber">Yes: pays pension only</Chip> : 'No'}
             </Field>
           </dl>
           {e.exempt_from_tax_community_medical && (
-            // TODO(client): what is the rule for staff who pay pension only?
-            <p className="mt-3 text-xs text-slate-500">Needs client confirmation: the rule behind this exemption is not yet known.</p>
+            // Client, 1 Dec 2026: staff past retirement age pay pension only. TODO(client): the retirement age.
+            <p className="mt-3 text-xs text-slate-500">No income tax, community service, medical tax or Disaster Fund. Ticked by hand: the retirement age is still to be confirmed.</p>
           )}
         </Card>
 
@@ -130,7 +136,12 @@ export default async function EmployeePage({ params }: { params: Promise<{ id: s
           <h2 className="mb-3 font-semibold text-primary-900">Standing earnings per pay period</h2>
           <table className="w-full text-sm">
             <tbody className="divide-y divide-slate-100">
-              {(runEmp?.earnings ?? []).map((l) => <tr key={l.key}><Td>{l.label}</Td><Td right>{gbp(l.amount)}</Td></tr>)}
+              {(runEmp?.earnings ?? []).map((l) => (
+                <tr key={l.key}>
+                  <Td>{l.label}</Td>
+                  <Td right>{fromHours.includes(l.key) ? <span className="text-slate-500">From hours on each run</span> : gbp(l.amount)}</Td>
+                </tr>
+              ))}
             </tbody>
           </table>
           <p className="mt-2 text-xs text-slate-500">Each payroll run starts from these. Change them with Edit, or for one run on the run&apos;s entry screen.</p>
@@ -145,7 +156,9 @@ export default async function EmployeePage({ params }: { params: Promise<{ id: s
             {e.hours_locked
               ? 'Locked: these hours fill every payroll run and cannot be changed during the run.'
               : 'Unlocked: the payroll officer enters the hours in each run.'}
-            {' '}Hours do not change pay while overtime is a fixed amount.
+            {settings.overtimeMode === 'hours'
+              ? ` The overtime hourly rate is the salary divided by ${rateHours} hours (${rateSource}).`
+              : ' Hours do not change pay while overtime is a fixed amount.'}
           </p>
         </Card>
       </div>

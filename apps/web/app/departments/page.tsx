@@ -126,8 +126,10 @@ export default async function DepartmentsPage({ searchParams }: { searchParams: 
         </div>
         <RunPicker data={data} keep={chosenDept ? { dept: chosenDept } : {}} />
         <p className="text-xs text-slate-600">
-          <Chip tone="amber">Needs client confirmation</Chip> A department&apos;s figures include every category in the selected runs.
-          To see Government staff only, set the Expatriate and Contractor runs to None. Totals are per payroll run for now (not per calendar month).
+          A department&apos;s figures include every category in the selected runs. To see Government Salaries only, set the
+          Expatriate and Contractor runs to None.{' '}
+          {/* TODO(client): totals per payroll run, or per calendar month? */}
+          <Chip tone="amber">To confirm</Chip> Totals are per payroll run for now (not per calendar month).
           Select a department for its itemised statement.
         </p>
         {chosenDept && <Statement data={data} id={chosenDept} />}
@@ -167,7 +169,8 @@ export default async function DepartmentsPage({ searchParams }: { searchParams: 
                       {!d.active && <Chip>Inactive</Chip>}
                     </div>
                     <p className="mt-1 text-xs text-slate-500">
-                      Salary code {d.salary_code ?? '-'}{d.second_code ? ` (also ${d.second_code})` : ''} · Employer pension {d.employer_pension_exempt ? 'exempt' : d.employer_pension_code ?? '-'}
+                      Salary code {d.salary_code ?? '-'}{d.second_code ? ` (other ${d.second_code})` : ''} · Overtime {d.overtime_code ?? '-'} · Employer pension {d.employer_pension_exempt ? 'exempt' : d.employer_pension_code ?? '-'}
+                      {d.normal_hours_per_period != null && ` · ${Number(d.normal_hours_per_period)} normal hours`}
                     </p>
                     <p className="mt-3 text-2xl font-semibold tabular-nums text-primary-800">{headcount.get(d.id) ?? 0}</p>
                     <p className="text-xs text-slate-500">active employees</p>

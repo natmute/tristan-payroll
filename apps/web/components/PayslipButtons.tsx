@@ -9,7 +9,7 @@ const link = 'rounded border border-primary-600 px-3 py-1 text-sm font-medium te
 /**
  * The three payslip buttons (change request, section 8): Save in system, Download PDF, Send email.
  * Save and Send act on finalised payslips only (the stored snapshot); a draft can be downloaded, marked DRAFT.
- * Email is a demo: nothing is sent until an email provider is chosen.
+ * Email is a demo: nothing is sent until the email service behind PAYSLIP_EMAIL_FROM is connected.
  */
 export function PayslipButtons({
   lineId, name, draft, email, lastSaved, compact = false,
@@ -41,6 +41,7 @@ export function PayslipButtons({
       {!draft && (
         <ActionForm action={sendPayslip.bind(null, lineId)} submitLabel="Send email (demo)" compact
           successMessage={`Demo only: nothing was sent. A real send would attach the PDF${email ? ` and go to ${email}` : ''}. Recorded in the audit log.`}>
+          {process.env.PAYSLIP_EMAIL_FROM && <p className="text-xs text-slate-500">From {process.env.PAYSLIP_EMAIL_FROM}</p>}
           {email ? (
             <p className="text-xs text-slate-500">To {email}</p>
           ) : (

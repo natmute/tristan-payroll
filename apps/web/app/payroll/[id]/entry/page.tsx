@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import { formatPounds, type OvertimeKind } from '@tristan/payroll-engine';
 import { CATEGORY_LABELS, gbp, ukDate } from '@/lib/format';
 import { loadRun, loadRunEmployees, runSettings } from '@/lib/payroll';
+import { hoursPaidEarnings } from '@/lib/runEntry';
 import { StaffOnly } from '@/components/StaffOnly';
 import { ActionForm } from '@/components/ActionForm';
 import { NumberInput } from '@/components/NumberInput';
@@ -19,9 +20,12 @@ const KINDS: { kind: OvertimeKind; label: string }[] = [
 ];
 
 const box = 'w-24 rounded border border-slate-300 px-2 py-1 text-right tabular-nums disabled:bg-slate-100';
+/** 15000 -> "1.5x" (basis points of the hourly rate). */
+const multiplier = (bps: number) => `${bps / 10000}x`;
 
 // Step 2 of a payroll run: this run's earnings and hours, one row per employee. Saving recalculates each changed payslip.
-// TODO(client): overtime formula and normal hours. Overtime is a fixed amount for now (setting overtimeMode).
+// Client, 1 Dec 2026: overtime and offloading are paid from hours (settings overtimeMode and offloadingMode), so their
+// columns take hours and show the amount worked out; the other earnings are typed amounts.
 export default async function EntryPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
@@ -40,8 +44,13 @@ export default async function EntryPage({ params }: { params: Promise<{ id: stri
   const { run, lines, names } = loaded;
   const editable = run.status === 'draft';
   const hoursMode = settings.overtimeMode === 'hours';
-  // Columns: the earnings in the first line (every line carries the same earning types, in display order).
-  const columns = lines[0]?.inputs.earnings.map((e) => ({ key: e.key, label: e.label })) ?? [];
+  const offloadingHours = settings.offloadingMode === 'hours';
+  const fromHours = hoursPaidEarnings(settings);
+  // Columns: the earnings in the first line (every line carries the same earning types, in display order),
+  // except those worked out from hours, which are shown as the amount paid after the hours columns.
+  const allColumns = lines[0]?.inputs.earnings.map((e) => ({ key: e.key, label: e.label })) ?? [];
+  const columns = allColumns.filter((c) => !fromHours.includes(c.key));
+  const paidFromHours = allColumns.filter((c) => fromHours.includes(c.key));
   const standing = new Map(forRun.employees.map((e) => [e.id, e.earnings]));
   const otHours = (l: (typeof lines)[number], kind: OvertimeKind) =>
     l.inputs.overtimeHours?.filter((o) => o.kind === kind).reduce((n, o) => n + o.hours, 0) ?? 0;
@@ -62,8 +71,9 @@ export default async function EntryPage({ params }: { params: Promise<{ id: stri
         <p className="mt-2">
           Hours: <Chip tone="blue">Locked</Chip> hours come from the employee record and cannot be changed here. Unlocked hours are entered for each run.
           {hoursMode
-            ? ' Overtime is paid from the hours by kind below (overtime mode "hours").'
-            : ' Hours are recorded for information: overtime is a fixed amount, so hours do not change pay.'}
+            ? ` Overtime is paid from the overtime hours below: ${multiplier(settings.overtime.weekdayAndSaturdayBps)} on weekdays and Saturdays, ${multiplier(settings.overtime.sundayAndHolidayBps)} on Sundays and public holidays, at the salary divided by the employee's normal hours.`
+            : ' Overtime is a fixed amount, so hours do not change pay.'}
+          {offloadingHours && ` Offloading is paid at ${gbp(settings.offloadingHourlyRate)} an hour.`}
         </p>
       </Card>
 
@@ -82,6 +92,8 @@ export default async function EntryPage({ params }: { params: Promise<{ id: stri
                 {columns.map((c) => <Th key={c.key} right>{c.label} (£)</Th>)}
                 <Th right>Hours</Th>
                 {hoursMode && KINDS.map((k) => <Th key={k.kind} right>{k.label} overtime hours</Th>)}
+                {offloadingHours && <Th right>Offloading hours</Th>}
+                {paidFromHours.map((c) => <Th key={c.key} right>{c.label} paid</Th>)}
                 <Th right>Net pay</Th>
               </tr>
             </thead>
@@ -127,6 +139,15 @@ export default async function EntryPage({ params }: { params: Promise<{ id: stri
                         </Td>
                       );
                     })}
+                    {offloadingHours && (
+                      <Td right>
+                        <NumberInput name={`off_${l.id}`} aria-label={`${name}: offloading hours`}
+                          defaultValue={l.inputs.offloadingHours ? String(l.inputs.offloadingHours) : ''} disabled={!editable} className={box.replace('w-24', 'w-20')} />
+                      </Td>
+                    )}
+                    {paidFromHours.map((c) => (
+                      <Td key={c.key} right className="text-slate-700">{gbp(l.result.earnings.find((e) => e.key === c.key)?.amount ?? 0)}</Td>
+                    ))}
                     <Td right className="font-semibold">{gbp(l.net_pay)}</Td>
                   </tr>
                 );

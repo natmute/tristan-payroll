@@ -3,6 +3,7 @@ import { reconcileSummary, summariseRun, type Category, type PayslipResult } fro
 import { db } from './supabase';
 import { fetchAll } from './fetchAll';
 import { loadReference } from './reference';
+import { loadSettings } from './payroll';
 import { chooseRuns, totalsColumns, type RunChoice, type RunParams } from './totals';
 
 // Totals by department for the selected payroll runs (change request section 9, "VERY CRITICAL").
@@ -25,12 +26,13 @@ const RUN_LIST_LIMIT = 120;
 
 export async function loadRunTotals(params: RunParams) {
   const supabase = db();
-  const [runsRes, ref] = await Promise.all([
+  const [runsRes, ref, settings] = await Promise.all([
     supabase.from('pay_runs')
       .select('id, category, department_id, pay_date, created_at, status, salary_voucher, total_gross, total_deductions, total_net, employer_pension')
       .order('pay_date', { ascending: false }).order('created_at', { ascending: false })
       .limit(RUN_LIST_LIMIT).returns<RunOption[]>(),
     loadReference(),
+    loadSettings(), // the grand-total groups in force today
   ]);
   if (runsRes.error) throw new Error(runsRes.error.message);
   const runs = runsRes.data ?? [];
@@ -43,9 +45,10 @@ export async function loadRunTotals(params: RunParams) {
 
   // Each payslip takes the category of its run (a run holds one category).
   const categoryOf = new Map(chosen.map((r) => [r.id, r.category]));
+  // Grand totals as the client reports them (client, 1 Dec 2026): Government Salaries and Technical Cooperation Salaries.
   const summary = summariseRun(slips.map((s) => ({
     departmentId: s.department_id, input: { category: categoryOf.get(s.pay_run_id)! }, result: s.result,
-  })));
+  })), settings.totalsGroups);
   // The database columns on each payslip, and the totals the database stored when a run was finalised, are
   // checked against the summary. They are kept apart from the itemised result, so this is a real cross-check.
   const reconciliation = reconcileSummary(
@@ -72,6 +75,7 @@ export async function loadRunTotals(params: RunParams) {
     payslipCount: slips.length,
     columns: totalsColumns(summary.grand, ref.earningTypes, ref.deductionTypes, paidAs),
     departments: ref.departments,
+    groups: settings.totalsGroups,
     /** True when something is selected and every selected run is finalised (the figures can no longer change). */
     allFinalised: chosen.length > 0 && chosen.every((r) => r.status === 'finalised'),
   };

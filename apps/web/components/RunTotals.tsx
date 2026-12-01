@@ -163,15 +163,17 @@ export function TotalsTable({ columns, rows, first = 'Department', caption }: {
   );
 }
 
-const SUBTOTAL_LABEL = { government: 'Government grand total', expatriate: 'Expatriate subtotal', contractor: 'Contractor subtotal' } as const;
+/** "Government Salaries (6003)" */
+const groupName = (g: { label: string; code: string }) => (g.code ? `${g.label} (${g.code})` : g.label);
 
 /**
- * The dashboards' totals: Government (a row per department, then the Government grand total), then Expatriate and
- * Contractor each with their own department rows and subtotal, then one All staff grand total.
- * TODO(client): do Expatriate and Contractor belong inside the "Government grand total"? Kept separate for now.
+ * The dashboards' totals, by the client's grand totals (client, 1 Dec 2026; settings.totalsGroups):
+ * Government Salaries (6003): a row per department, then its total. Technical Cooperation Salaries (6000): Expatriate
+ * and Contractor, each with its department rows and subtotal, then the group total. Then All staff: one row per grand
+ * total and the overall total. Every figure comes from the engine (summariseRun's byCategory and byGroup).
  */
 export function RunTotalsSections({ data }: { data: RunTotalsData }) {
-  const { summary, selected, departments, columns } = data;
+  const { summary, selected, departments, columns, groups } = data;
   if (data.runs.length === 0) {
     return <EmptyState>No payroll runs yet. Totals by department appear here once a run is set up.</EmptyState>;
   }
@@ -179,9 +181,14 @@ export function RunTotalsSections({ data }: { data: RunTotalsData }) {
     ? <Link href={`/departments?${selectionQuery(selected, { dept: id })}#statement`} className="text-primary-700 hover:underline">{departmentName(departments, id)}</Link>
     : 'No department');
 
-  return (
-    <div className="space-y-6">
-      {CATEGORIES.map((c) => {
+  // A category in no group (a settings mistake) still gets its own section, after the groups.
+  const grouped = new Set(groups.flatMap((g) => g.categories));
+  const blocks = [
+    ...groups.map((g) => ({ group: g as typeof g | null, categories: CATEGORIES.filter((c) => g.categories.includes(c)) })),
+    ...CATEGORIES.filter((c) => !grouped.has(c)).map((c) => ({ group: null, categories: [c] })),
+  ];
+
+  const categorySection = (c: (typeof CATEGORIES)[number], single: boolean, groupLabel?: string) => {
         const run = selected[c];
         const cat = summary.byCategory.find((x) => x.category === c);
         const rows: TotalsRow[] = cat
@@ -189,13 +196,15 @@ export function RunTotalsSections({ data }: { data: RunTotalsData }) {
               ...[...cat.byDepartment]
                 .sort((a, b) => departmentNumber(departments, a.departmentId) - departmentNumber(departments, b.departmentId))
                 .map((d) => ({ key: d.departmentId ?? 'none', label: link(d.departmentId), totals: d.totals })),
-              { key: 'total', label: SUBTOTAL_LABEL[c], totals: cat.totals, style: c === 'government' ? 'grand' as const : 'subtotal' as const },
+              single && groupLabel
+                ? { key: 'total', label: `${groupLabel} total`, totals: cat.totals, style: 'grand' as const }
+                : { key: 'total', label: `${CATEGORY_LABELS[c]} subtotal`, totals: cat.totals, style: 'subtotal' as const },
             ]
           : [];
         return (
           <section key={c} aria-labelledby={`totals-${c}`}>
             <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
-              <h3 id={`totals-${c}`} className="font-semibold text-primary-900">{CATEGORY_LABELS[c]}</h3>
+              <h3 id={`totals-${c}`} className="font-semibold text-primary-900">{single && groupLabel ? groupLabel : CATEGORY_LABELS[c]}</h3>
               <p className="text-xs text-slate-600">
                 {run ? (
                   <>
@@ -214,22 +223,38 @@ export function RunTotalsSections({ data }: { data: RunTotalsData }) {
             ) : null}
           </section>
         );
+  };
+
+  return (
+    <div className="space-y-6">
+      {blocks.map(({ group, categories }) => {
+        const label = group ? groupName(group) : undefined;
+        // One category in the group: its own table ends with the group total. Several: each has a subtotal, then the group total.
+        if (categories.length === 1) return categorySection(categories[0], true, label);
+        const total = group ? summary.byGroup.find((x) => x.group.label === group.label)?.totals : undefined;
+        return (
+          <div key={label} className="space-y-4 rounded-lg border border-slate-200 p-3">
+            <h3 className="text-base font-semibold text-primary-900">{label}</h3>
+            {categories.map((c) => categorySection(c, false))}
+            {total && (
+              <TotalsTable first="Grand total" columns={columns} caption={`${label} total`}
+                rows={[{ key: 'group', label: `${label} total`, totals: total, style: 'grand' }]} />
+            )}
+          </div>
+        );
       })}
 
       <section aria-labelledby="totals-all">
         <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
           <h3 id="totals-all" className="font-semibold text-primary-900">All staff</h3>
-          <p className="text-xs text-slate-600">
-            <Chip tone="amber">Needs client confirmation</Chip> Expatriate and Contractor are shown apart from the Government grand total.
-          </p>
         </div>
         <TotalsTable
-          first="Category"
+          first="Grand total"
           columns={columns}
-          caption="All staff totals by category"
+          caption="All staff totals by grand total"
           rows={[
-            ...summary.byCategory.map((x) => ({ key: x.category, label: CATEGORY_LABELS[x.category], totals: x.totals })),
-            { key: 'grand', label: 'All staff grand total', totals: summary.grand, style: 'grand' },
+            ...summary.byGroup.map((x) => ({ key: x.group.label, label: groupName(x.group), totals: x.totals })),
+            { key: 'grand', label: 'All staff total', totals: summary.grand, style: 'grand' },
           ]}
         />
       </section>

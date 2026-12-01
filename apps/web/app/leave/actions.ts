@@ -66,7 +66,10 @@ export async function removeLeave(leaveId: string): Promise<ActionResult> {
   });
 }
 
-/** Sets the Leave in Lieu days on the employee's leave balance. No pay effect. TODO(client): days or a £ payout? */
+/**
+ * Sets the Leave in Lieu days on the employee's leave balance. No pay effect.
+ * TODO(client): the client answered "Hours/days" (1 Dec 2026). Kept in days; if hours, how many make a day?
+ */
 export async function setLeaveInLieu(employeeId: string, fd: FormData): Promise<ActionResult> {
   return run(async () => {
     await requireRole(['admin']);
