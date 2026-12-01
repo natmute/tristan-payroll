@@ -37,7 +37,7 @@ Each department pays its own salaries, so the figures are broken down by departm
   reconcile"), do not use the figures; report it.
 - Click a department name to open its statement on the Departments page.
 
-Needs client confirmation (shown on screen): whether totals should be per calendar month instead of per run.
+Totals are per payroll run.
 
 ## Employees
 

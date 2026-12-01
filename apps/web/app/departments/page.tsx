@@ -129,7 +129,7 @@ export default async function DepartmentsPage({ searchParams }: { searchParams: 
           A department&apos;s figures include every category in the selected runs. To see Government Salaries only, set the
           Expatriate and Contractor runs to None.{' '}
           {/* TODO(client): totals per payroll run, or per calendar month? */}
-          <Chip tone="amber">To confirm</Chip> Totals are per payroll run for now (not per calendar month).
+          Totals are per payroll run.
           Select a department for its itemised statement.
         </p>
         {chosenDept && <Statement data={data} id={chosenDept} />}

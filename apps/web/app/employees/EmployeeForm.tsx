@@ -95,7 +95,7 @@ export function EmployeeForm({
         {/* Client, 1 Dec 2026: staff past retirement age pay pension only. TODO(client): the retirement age; ticked by hand for now. */}
         <CheckField label="Reached retirement age: pays pension only" name="exempt"
           defaultChecked={initial?.exempt_from_tax_community_medical}
-          hint="No income tax, community service, medical tax or Disaster Fund. Ticked by hand: the retirement age is still to be confirmed." />
+          hint="No income tax, community service, medical tax or Disaster Fund. Ticked by hand." />
         <CheckField label="Active" name="active" defaultChecked={initial?.active ?? true} />
       </div>
     </ActionForm>

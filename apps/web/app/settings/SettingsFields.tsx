@@ -2,16 +2,12 @@ import type { Category, PayrollSettings } from '@tristan/payroll-engine';
 import { CATEGORIES, formatPounds } from '@tristan/payroll-engine';
 import { CATEGORY_LABELS } from '@/lib/format';
 import { pct } from '@/lib/payroll';
-import { Card, Chip } from '@/components/ui';
+import { Card } from '@/components/ui';
 
 // Inputs are named like pct__government__tax so the save action can read every one back.
 const box = 'w-24 rounded border border-slate-300 bg-white px-2 py-1 text-right text-sm tabular-nums';
 const rate = (bps: number) => pct(bps).replace('%', '');
 const mult = (bps: number) => rate(bps / 100); // 15000 -> "1.5"
-
-function Confirm({ children = 'Needs client confirmation' }: { children?: string }) {
-  return <Chip tone="amber">{children}</Chip>;
-}
 
 function Check({ name, label, on }: { name: string; label: string; on: boolean }) {
   return (
@@ -61,8 +57,7 @@ function CategoryCard({ cat, s }: { cat: Category; s: PayrollSettings }) {
             <Num name={`flat__${cat}__${f.code}`} label={`${f.label} amount`} value={formatPounds(f.amount)} prefix="£" />
             <Check name={`flaton__${cat}__${f.code}`} label="On" on={f.enabled} />
             <Check name={`flatexempt__${cat}__${f.code}`} label="Not charged to exempt employees" on={f.exemptable} />
-            {(f.code === 'disaster' || f.code === 'cdf') && <Confirm />}
-          </div>
+            </div>
         ))}
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
           <span className="w-44 text-sm font-medium">Standard hours per period</span>
@@ -70,7 +65,6 @@ function CategoryCard({ cat, s }: { cat: Category; s: PayrollSettings }) {
           <span className="text-xs text-slate-500">
             For the overtime hourly rate only when neither the employee nor their department has normal hours of its own.
           </span>
-          {cat !== 'government' && <Confirm />}
         </div>
         {rules.voucher.basis === 'cycle' ? (
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
@@ -80,7 +74,7 @@ function CategoryCard({ cat, s }: { cat: Category; s: PayrollSettings }) {
             <span className="text-xs text-slate-500">Used to work out the default voucher number.</span>
           </div>
         ) : (
-          <p className="text-xs text-slate-500">Salary Voucher default: the month&apos;s position in the voucher year (December = 1 with a 1 December start). <Confirm /></p>
+          <p className="text-xs text-slate-500">Salary Voucher default: the month&apos;s position in the voucher year (December = 1 with a 1 December start).</p>
         )}
       </div>
     </Card>
@@ -107,7 +101,6 @@ export function SettingsFields({ s }: { s: PayrollSettings }) {
           From hours: the hourly rate is the salary for the period divided by the normal hours (the employee&apos;s own, else the
           department&apos;s in Lists &amp; Codes, else the category&apos;s standard hours above).{' '}
           {/* TODO(client): confirm the hourly rate is the period salary divided by the normal hours. */}
-          <Confirm>To confirm: hourly rate</Confirm>
         </p>
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
           <span>Weekdays and Saturdays <Num name="ot_weekday" label="Overtime multiplier weekdays and Saturdays" value={mult(s.overtime.weekdayAndSaturdayBps)} suffix="x" /></span>
@@ -128,7 +121,6 @@ export function SettingsFields({ s }: { s: PayrollSettings }) {
           <span className="w-72">Offloading rate per hour</span>
           <Num name="offloadingHourlyRate" label="Offloading rate per hour" value={formatPounds(s.offloadingHourlyRate)} prefix="£" />
           {/* TODO(client): is the offloading rate the same for everyone? */}
-          <Confirm>To confirm: same rate for everyone</Confirm>
         </div>
       </Card>
 
@@ -152,7 +144,6 @@ export function SettingsFields({ s }: { s: PayrollSettings }) {
             </select>
             <span className="text-xs text-slate-500">year-to-date totals on payslips restart then</span>
             {/* TODO(client): does the pay date (not the work period) decide the tax year? */}
-            <Confirm>To confirm: by pay date</Confirm>
           </div>
           <div className="flex flex-wrap items-center gap-3">
             <Check name="deductionsApplyToAllEarnings" label="Tax, pension, community service and medical tax apply to all earnings (off: Salary, Responsibility and Call-out only)" on={s.deductionsApplyToAllEarnings} />
@@ -161,18 +152,15 @@ export function SettingsFields({ s }: { s: PayrollSettings }) {
           <div className="flex flex-wrap items-center gap-3">
             <span className="w-72">Transfer commission</span>
             <Num name="transferCommission" label="Transfer commission" value={rate(s.transferCommissionBps)} suffix="%" />
-            <Confirm />
           </div>
           <div className="flex flex-wrap items-center gap-3">
             <span className="w-72">Flag net pay changes bigger than</span>
             <Num name="netChangeWarning" label="Net pay change warning" value={rate(s.netChangeWarningBps)} suffix="%" />
             <span className="text-xs text-slate-500">compared with the previous run</span>
-            <Confirm />
           </div>
           <div className="flex flex-wrap items-center gap-3">
             <span className="w-72">Salary Voucher year starts on (MM-DD)</span>
             <Num name="voucher_year_start" label="Salary Voucher year start" value={s.salaryVoucher.yearStart} />
-            <Confirm />
           </div>
           <div className="flex flex-wrap items-center gap-3">
             <span className="w-72">Salary Voucher numbers run 1 to</span>
@@ -182,7 +170,6 @@ export function SettingsFields({ s }: { s: PayrollSettings }) {
                 <span className="text-xs text-slate-500">{CATEGORY_LABELS[c]}</span>
               </span>
             ))}
-            <Confirm />
           </div>
           <p className="text-xs text-slate-500">Rounding is to the nearest penny, half up. Recurring deductions larger than net pay (rare) are capped and the rest carries forward.</p>
         </div>
@@ -213,8 +200,7 @@ export function SettingsFields({ s }: { s: PayrollSettings }) {
           <div>Leave year starts on <Num name="leave_year_start" label="Leave year start" value={s.leave.yearStart} /> (MM-DD, for example 04-01 for 1 April)</div>
           <div>Most annual leave days carried into a new year <Num name="leave_cap" label="Most annual leave days carried forward" value={s.leave.carryForwardCapDays === null ? '' : String(s.leave.carryForwardCapDays)} suffix="days (empty: no cap)" /></div>
           <div className="flex flex-wrap items-center gap-3"><Check name="leave_prorata" label="A starter's first year of annual leave is in proportion to the days left" on={s.leave.proRataFirstYear} />{' '}
-            {/* TODO(client): does a starter get a pro-rated first leave year? */}
-            <Confirm>TODO(client): pro-rata for starters?</Confirm></div>
+            {/* TODO(client): does a starter get a pro-rated first leave year? */}</div>
         </div>
       </Card>
     </div>

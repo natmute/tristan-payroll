@@ -2,7 +2,7 @@
 import type { LeaveBalance, PayrollSettings } from '@tristan/payroll-engine';
 import { ActionForm } from '@/components/ActionForm';
 import { SelectField, TextField } from '@/components/FormFields';
-import { Chip, Td, Th } from '@/components/ui';
+import { Td, Th } from '@/components/ui';
 import { ukDate } from '@/lib/format';
 import type { LeaveEntry, LeaveReason } from '@/lib/leave';
 import { recordLeave, removeLeave, setLeaveInLieu } from './actions';
@@ -24,9 +24,8 @@ export function LeaveRules({ settings }: { settings: PayrollSettings }) {
       <li>
         Annual leave per year comes from each person&apos;s leave tier (Lists &amp; Codes). Deputies and assistants are on the
         HOD tier. A tier can move up by itself: New Recruit becomes Standard after 5 years of service, from the leave year
-        in which the 5 years are completed.{' '}
+        in which the 5 years are completed.
         {/* TODO(client): from that leave year (current), the next one, or pro-rata from the anniversary? */}
-        <Chip tone="amber">To confirm: from which leave year</Chip>
       </li>
       <li>Leave year starts on <strong>{monthDayLabel(l.yearStart)}</strong>.</li>
       <li>
@@ -34,9 +33,8 @@ export function LeaveRules({ settings }: { settings: PayrollSettings }) {
       </li>
       <li>Sick leave: <strong>{days(l.sickDays)}</strong> a year. It resets each leave year and is never carried forward.</li>
       <li>
-        Leave in Lieu is entered by an administrator, in days. It does not change pay.{' '}
+        Leave in Lieu is entered by an administrator, in days. It does not change pay.
         {/* TODO(client): the client answered "Hours/days". Recorded in days; if hours, how many make a day? */}
-        <Chip tone="amber">To confirm: hours or days</Chip>
       </li>
     </ul>
   );

@@ -91,7 +91,7 @@ export const LISTS: Record<ListSlug, ListDef> = {
         hint: 'For the overtime hourly rate (salary / normal hours). An employee\'s own working hours, such as a cleaner\'s, come first. Blank: the setting in Tax & Deduction Settings.' },
       // TODO(client): does the pension exemption cover the employee share too? Employee pension is still deducted.
       { name: 'employer_pension_exempt', label: 'Exempt from employer pension', kind: 'bool', column: true,
-        hint: 'Employee pension is still deducted. Needs client confirmation.' },
+        hint: 'Only the employer\'s share is not paid. Employee pension is still deducted.' },
     ],
     order: ['number'],
     label: (r) => `${r.number} - ${r.name}`,

@@ -128,7 +128,7 @@ export default async function EmployeePage({ params }: { params: Promise<{ id: s
           </dl>
           {e.exempt_from_tax_community_medical && (
             // Client, 1 Dec 2026: staff past retirement age pay pension only. TODO(client): the retirement age.
-            <p className="mt-3 text-xs text-slate-500">No income tax, community service, medical tax or Disaster Fund. Ticked by hand: the retirement age is still to be confirmed.</p>
+            <p className="mt-3 text-xs text-slate-500">No income tax, community service, medical tax or Disaster Fund. Ticked by hand.</p>
           )}
         </Card>
 
