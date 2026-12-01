@@ -5,7 +5,7 @@ import { loadLeaveBalances, loadLeaveEntries, loadLeaveReasons } from '@/lib/lea
 import { BalanceFigures, LeaveEntries, LeaveRules, LieuForm, RecordLeaveForm } from '../../leave/LeaveParts';
 import { db } from '@/lib/supabase';
 import { isAdmin } from '@/lib/role';
-import { loadRunEmployees, loadSettings } from '@/lib/payroll';
+import { STATUS_LABELS, STATUS_TONES, loadRunEmployees, loadSettings, type RunStatus } from '@/lib/payroll';
 import { hoursPaidEarnings } from '@/lib/runEntry';
 import { loadReference, gradeLabel, isPickable, tierLabel } from '@/lib/reference';
 import { CATEGORY_LABELS, deptLabel, fullName, gbp, ukDate } from '@/lib/format';
@@ -24,6 +24,11 @@ type Employee = {
   department_id: string | null; pay_grade_id: string | null; leave_tier_id: string;
   working_hours_per_period: number | string | null; hours_locked: boolean;
   exempt_from_tax_community_medical: boolean; active: boolean;
+};
+/** One of the employee's payslips, with its run. Newest first on screen. */
+type Slip = {
+  id: string; total_pay: number; total_deductions: number; net_pay: number;
+  pay_runs: { id: string; pay_date: string; period_start: string; period_end: string; status: string; salary_voucher: number | null };
 };
 type Deduction = {
   id: string; deduction_type_id: string; amount: number; start_date: string | null; end_date: string | null;
@@ -50,12 +55,16 @@ export default async function EmployeePage({ params }: { params: Promise<{ id: s
   } catch (e) {
     return <ErrorBox message={(e as Error).message} />;
   }
-  const [emp, deds] = await Promise.all([
+  const [emp, deds, slipRows] = await Promise.all([
     supabase.from('employees').select('*').eq('id', id).maybeSingle<Employee>(),
     supabase.from('recurring_deductions').select('id, deduction_type_id, amount, start_date, end_date, carried_forward, active')
       .eq('employee_id', id).eq('active', true).returns<Deduction[]>(),
+    // Every payslip of this employee, from every run (drafts included, marked as such).
+    supabase.from('payslips').select('id, total_pay, total_deductions, net_pay, pay_runs!inner(id, pay_date, period_start, period_end, status, salary_voucher)')
+      .eq('employee_id', id).returns<Slip[]>(),
   ]);
-  if (emp.error ?? deds.error) return <ErrorBox message={(emp.error ?? deds.error)!.message} />;
+  if (emp.error ?? deds.error ?? slipRows.error) return <ErrorBox message={(emp.error ?? deds.error ?? slipRows.error)!.message} />;
+  const slips = (slipRows.data ?? []).sort((a, b) => b.pay_runs.pay_date.localeCompare(a.pay_runs.pay_date));
   if (!emp.data) notFound();
   const e = emp.data;
   const admin = await isAdmin();
@@ -214,6 +223,44 @@ export default async function EmployeePage({ params }: { params: Promise<{ id: s
             </div>
           </ActionForm>
         </div>
+      </Card>
+
+      <Card className="mt-4">
+        <h2 id="payslips" className="mb-1 font-semibold text-primary-900">Payslips</h2>
+        <p className="mb-3 text-xs text-slate-500">
+          Every payslip for {fullName(e)}, newest first. Download the PDF to print it or hand it out, for example when there is no email on file.
+        </p>
+        {slips.length === 0 ? (
+          <p className="text-sm text-slate-600">No payslips yet. They appear here once the employee is in a payroll run.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead><tr><Th>Pay date</Th><Th>Period</Th><Th>S/V</Th><Th>Status</Th><Th right>Total pay</Th><Th right>Net pay</Th><Th /></tr></thead>
+              <tbody className="divide-y divide-slate-100">
+                {slips.map((s) => {
+                  const r = s.pay_runs;
+                  const status = r.status as RunStatus;
+                  return (
+                    <tr key={s.id}>
+                      <Td><Link href={`/payroll/${r.id}/${s.id}`} className="font-medium text-primary-700 hover:underline">{ukDate(r.pay_date)}</Link></Td>
+                      <Td>{ukDate(r.period_start)} to {ukDate(r.period_end)}</Td>
+                      <Td>{r.salary_voucher ?? '-'}</Td>
+                      <Td><Chip tone={STATUS_TONES[status] ?? 'grey'}>{STATUS_LABELS[status] ?? r.status}</Chip></Td>
+                      <Td right>{gbp(Number(s.total_pay))}</Td>
+                      <Td right className="font-semibold">{gbp(Number(s.net_pay))}</Td>
+                      <Td right>
+                        <a href={`/api/payslips/${s.id}/pdf`} download className="text-primary-700 hover:underline"
+                          aria-label={`Download PDF, payslip of ${ukDate(r.pay_date)}`}>
+                          Download PDF{status === 'finalised' ? '' : ' (draft)'}
+                        </a>
+                      </Td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
       </Card>
 
       <Card className="mt-4">

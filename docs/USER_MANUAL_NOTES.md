@@ -54,6 +54,9 @@ employee numbers.
 - **Leave tier**: New Recruit moves up to Standard by itself after 5 years of service; the Leave section shows when.
   Deputies and assistants take the "HOD, Deputy or Assistant" tier.
 - Heating Gas cannot be added to an employee: it is taken automatically from Expatriate and Contractor staff only.
+- **Payslips** (on the employee's page): every payslip for this employee, newest first, with pay date, period, Salary
+  Voucher number, status, total and net pay. **Download PDF** saves the payslip to print or hand out; click the pay
+  date to open the payslip itself (with Save in system and Send email). Drafts are marked "(draft)".
 
 ## Departments
 
