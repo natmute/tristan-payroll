@@ -1,6 +1,7 @@
 # Progress and handover notes
 
-Last updated: Thu 26 Nov 2026. The demo was on Fri 20 Nov 2026; the change request of 24 Nov 2026 is being built.
+Last updated: Tue 1 Dec 2026. The demo was on Fri 20 Nov 2026; the change request of 24 Nov 2026 is built, and so are
+the client's answers of 1 Dec 2026 (see below). Next: show the prototype to the client and correct follow-ups A to M.
 The rules, conventions and open questions live in `CLAUDE.md`. This file records **where the build stands**.
 
 ## How to run it
@@ -12,6 +13,8 @@ The rules, conventions and open questions live in `CLAUDE.md`. This file records
 3. `npm run db:reset` builds the database: it drops every table, applies `supabase/migrations/*.sql` in filename order,
    then `supabase/seed.sql`. It deletes all data in the project named in `.env.local`, so use it on the demo database only.
    `npm run db:migrate` applies only migrations that have not run yet (tracked in `schema_migrations`).
+   `npm run db:seed` runs `seed.sql` again on an existing database: it only adds what is missing. Run it after
+   `db:migrate` when a migration says so (the 1 Dec 2026 one does: public holidays, the demo cleaner).
    `npm run db:check` checks the seeded data (reference lists, the 7 sample-sheet employees, constraints, re-running the seed).
    `npm run db:check-totals` checks the department totals on the seeded data (read-only): it builds a run per category
    from the seeded employees with the app's own code, checks that department subtotals add up to the grand total and
@@ -20,6 +23,26 @@ The rules, conventions and open questions live in `CLAUDE.md`. This file records
    Without the scripts: run each migration file in order in the Supabase SQL Editor, then `seed.sql`.
 4. `npm run dev`, then open http://localhost:3000.
 5. `npm test` runs the engine tests and the web app's unit tests. `npm run typecheck --workspace @tristan/web` type-checks the app.
+
+**Client answers of 1 Dec 2026, status: built** (docs/CLIENT_ANSWERS_2026-12-01.md; rules in CLAUDE.md marked
+"Changed 1 Dec 2026"; the defaults chosen where an answer left a gap are follow-ups A to M in docs/OPEN_QUESTIONS.md).
+- Engine: overtime from hours by default, at the salary / normal hours (employee, else department, else category);
+  offloading from hours at £3.41; working days for part periods, leaving out public holidays; leave year from 1 April,
+  carry-forward cap 120 days, a tier moving up after years of service; grand-total groups in `summariseRun` and
+  `reconcileSummary`. The sample sheet's £49.74 is now the Call-out Allowance and still reproduces to the penny.
+- Database (migration `20261201000000_client_answers_2026_12_01.sql`, applied to the demo database with `db:migrate`
+  then `db:seed`): department normal hours and overtime codes (6004-N), earning codes from the department, Call-out
+  Allowance, tier promotion, "HOD, Deputy or Assistant", public holidays, Heating Gas auto-only, a settings version
+  effective 1 Dec 2026. The finalised runs keep their own settings and figures.
+- Screens: run entry has overtime and offloading hours with the amount paid; employee record has the retirement-age
+  tick and no standing amount for hours-paid earnings; Settings has Offloading and the grand-total names and codes;
+  dashboards show Government Salaries (6003) and Technical Cooperation Salaries (6000); Lists & Codes has public
+  holidays, department hours and codes, and tier promotion; payslip email shows the sender (`PAYSLIP_EMAIL_FROM`).
+- Checked: `npm test` (139 engine, 52 web), type-check, production build, `db:check` and `db:check-totals` on the
+  migrated demo database, and each changed page loaded. A Government draft for 14 Dec 2026 built with the app's own
+  loaders gave the expected figures (overtime 4 h on £288.00 / 160 h = £10.80; offloading 6 h = £20.46; the leaver on
+  4 Dec paid 14 of 20 working days); it was then deleted. The Save button on the entry screen was not clicked in a
+  browser (no browser tooling here): walk it once before the demo.
 
 **Change request of 24 Nov 2026, status.** Database (migrations, seed), engine, employee and run screens, and leave are done.
 - Employees: no employee numbers; category, department ("12 - Telecommunications"), grade, leave tier; salary and the
@@ -58,7 +81,7 @@ The rules, conventions and open questions live in `CLAUDE.md`. This file records
 - Known: the browser tests sometimes log a React hydration warning (#418) on payroll run pages, only on the production
   build and only during a sequence of actions (create, submit, approve, finalise). Never on plain reloads (52 tries) and
   never on the dev server, even for the identical flow. Functionality is unaffected. Investigate.
-- Demo database: one finalised run, Government 16 Nov 2026 (S/V 13, 19 payslips, gross £8,239.58, net £4,173.99), made by
+- Demo database (as of 1 Dec 2026: three runs, all locked, plus 25 employees after `db:seed`): one finalised run, Government 16 Nov 2026 (S/V 13, 19 payslips, gross £8,239.58, net £4,173.99), made by
   walking the demo script on 26 Nov 2026. A finalised run is locked, so the next Government run to create is 14 Dec 2026.
   `npm run db:reset` returns to the bare seed (no runs).
 
